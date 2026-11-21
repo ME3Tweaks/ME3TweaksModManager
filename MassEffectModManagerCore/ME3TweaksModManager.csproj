@@ -10,7 +10,7 @@
 		<PublishReadyToRunShowWarnings>true</PublishReadyToRunShowWarnings>
 		<UseWPF>true</UseWPF>
 		<Platforms>x64</Platforms>
-		<Version>10.0.3.142</Version>
+		<Version>10.0.4.143</Version>
 		<Copyright>ME3Tweaks 2012-2026</Copyright>
 		<Authors>Mgamerz</Authors>
 		<PackageId>ME3TweaksModManager</PackageId>
@@ -229,7 +229,7 @@
         <EmbeddedResource Include="modmanager\executables\vpat.exe" />
 		
 		<!-- Localization icons. If langs are added these need adjusted.-->
-        <Resource Include="modmanager\localizations\icons\*.png" Exclude="modmanager\localizations\icons\czech.png;&#xD;&#xA;						   modmanager\localizations\icons\polish.png;&#xD;&#xA;						   modmanager\localizations\icons\french.png;&#xD;&#xA;						   modmanager\localizations\icons\portuguese.png;&#xD;&#xA;						   modmanager\localizations\icons\spanish.png;&#xD;&#xA;						   modmanager\localizations\icons\korean.png" />
+        <Resource Include="modmanager\localizations\icons\*.png" Exclude="modmanager\localizations\icons\czech.png;&#xD;&#xA;         modmanager\localizations\icons\polish.png;&#xD;&#xA;         modmanager\localizations\icons\french.png;&#xD;&#xA;         modmanager\localizations\icons\portuguese.png;&#xD;&#xA;         modmanager\localizations\icons\spanish.png;&#xD;&#xA;         modmanager\localizations\icons\korean.png" />
 
 		<Resource Include="modmanager\nexusmodsintegration\nexusmods_icon.png" />
         <EmbeddedResource Include="modmanager\objects\mod\merge\v1\schema.json" />
@@ -308,7 +308,7 @@
 	<!-- Single File Bundle Size Optimizations -->
 	<Target Name="TrimPublishOutput" AfterTargets="ComputeResolvedFilesToPublishList">
 		<ItemGroup>
-			<ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="&#xD;&#xA;			$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('runtimes\win-x86\')) or&#xD;&#xA;			$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('runtimes\win-arm64\')) or&#xD;&#xA;			'%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'ISACTTools.dll' or&#xD;&#xA;			'%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'System.Windows.Forms.dll'&#xD;&#xA;		" />
+			<ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="&#xD;&#xA;   $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('runtimes\win-x86\')) or&#xD;&#xA;   $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('runtimes\win-arm64\')) or&#xD;&#xA;   '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'ISACTTools.dll' or&#xD;&#xA;   '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'System.Windows.Forms.dll'&#xD;&#xA;  " />
 		</ItemGroup>
 	</Target>
 </Project>
