@@ -128,8 +128,13 @@ namespace ME3TweaksModManager
                     Directory.Exists(LegendaryExplorerCoreLibSettings.Instance.LEDirectory))
                 {
                     // Load LE targets
-                    void loadLETarget(MEGame game, string defaultPath)
+                    void loadLETarget(MEGame game, string defaultPath, bool mayNotExist = false)
                     {
+                        // 11/22/2026 - LMP is optional so don't log its load failures
+                        if (defaultPath == null || (mayNotExist && !Directory.Exists(defaultPath)))
+                        {
+                            return;
+                        }
                         var target = new GameTargetWPF(game, defaultPath, true);
                         var failureReason = target.ValidateTarget();
                         if (failureReason == null)
@@ -149,7 +154,7 @@ namespace ME3TweaksModManager
                     loadLETarget(MEGame.LE1, LE1Directory.DefaultGamePath);
                     loadLETarget(MEGame.LE2, LE2Directory.DefaultGamePath);
                     loadLETarget(MEGame.LE3, LE3Directory.DefaultGamePath);
-                    loadLETarget(MEGame.LMP, LMPDirectory.DefaultGamePath);
+                    loadLETarget(MEGame.LMP, LMPDirectory.DefaultGamePath, false);
                 }
 
                 // Read steam locations
