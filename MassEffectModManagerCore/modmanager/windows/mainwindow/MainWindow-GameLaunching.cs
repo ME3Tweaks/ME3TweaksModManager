@@ -6,6 +6,7 @@ using ME3TweaksModManager.modmanager;
 using ME3TweaksModManager.modmanager.localizations;
 using System.Threading.Tasks;
 using ME3TweaksModManager.modmanager.helpers;
+using ME3TweaksModManager.modmanager.milan;
 using ME3TweaksModManager.modmanager.telemetry;
 using LegendaryExplorerCore.Helpers;
 using ME3TweaksModManager.modmanager.windows.dialog;
@@ -38,6 +39,20 @@ namespace ME3TweaksModManager
                             M3Log.Warning($@"Launch option game ({SelectedLaunchOption.Game}) does not match target game ({target.Game}). Using default launch option for {target.Game}.");
                             SelectedLaunchOption = M3LoadedMods.GetDefaultLaunchOptionsPackage(target.Game);
                         }
+
+                        if (target.Game == MEGame.LMP)
+                        {
+                            // Milan promo packs can only be unlocked from outside the game
+                            try
+                            {
+                                MilanPromoUnlocker.ApplyUnlocks();
+                            }
+                            catch (Exception e)
+                            {
+                                M3Log.Exception(e, @"Failed to apply Milan promo unlocks:");
+                            }
+                        }
+
                         GameLauncher.LaunchGame(target, SelectedLaunchOption, skipLauncher, autoboot);
                     }
                     else
