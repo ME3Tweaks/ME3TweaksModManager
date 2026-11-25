@@ -1231,54 +1231,111 @@ namespace ME3TweaksModManager.modmanager.save.le1
             }
         }
 
+        /// <summary>
+        /// Decompresses the save data if it's compressed, otherwise returns the original stream
+        /// </summary>
+        /// <param name="stream">Stream positioned at the start of the save</param>
+        /// <param name="firstChunkOnly">If only the first block should be decompressed</param>
+        /// <returns>Stream to read the save data from</returns>
+        private static IUnrealStream OpenDecompressed(IUnrealStream stream, bool firstChunkOnly = false)
+        {
+            var saveMagic = stream.Stream.ReadUInt32();
+            if (saveMagic != 0x9E2A83C1)
+            {
+                // File is decompressed already - don't know if game will support this, but whatever ;)
+                stream.Stream.Position -= 4;
+                return stream;
+            }
+
+            var blockSize = stream.Stream.ReadUInt32();
+            // Entire compressed size/uncompressed size
+            ChunkHeader fullHeader = new ChunkHeader();
+            fullHeader.Serialize(stream);
+            byte[] decompressed = new byte[fullHeader.UncompressedSize];
+            MemoryStream uncompressedSaveData = new MemoryStream(decompressed);
+
+            List<ChunkHeader> chunkHeaders = new();
+            while (true)
+            {
+                var chunk = new ChunkHeader();
+                chunk.Serialize(stream);
+                chunkHeaders.Add(chunk);
+                if (chunk.UncompressedSize < blockSize)
+                {
+                    break; // Found final one
+                }
+            }
+
+            var chunksToRead = firstChunkOnly ? 1 : chunkHeaders.Count;
+            for (int i = 0; i < chunksToRead; i++)
+            {
+                var chunk = chunkHeaders[i];
+                byte[] decomp = new byte[chunk.UncompressedSize];
+                var result = Zlib.Decompress(stream.Stream.ReadToBuffer(chunk.CompressedSize), decomp);
+                if (result != chunk.UncompressedSize)
+                {
+                    Debug.WriteLine(@"uh oh");
+                }
+                uncompressedSaveData.Write(decomp);
+            }
+
+            uncompressedSaveData.Position = 0;
+
+#if DEBUG
+            // You can edit this to save the decompressed data to a file for testing.
+            //uncompressedSaveData.WriteToFile(@"B:\UserProfile\Documents\BioWare\Mass Effect Legendary Edition\Save\ME1\Jlock00\Jlock_00_01.decompressed");
+#endif
+            return new UnrealStream(uncompressedSaveData, true, stream.Version);
+        }
+
+        /// <summary>
+        /// Reads a single plot bool from an LE1 save without parsing the rest of it
+        /// </summary>
+        /// <param name="input">Save file stream</param>
+        /// <param name="index">Plot bool ID to test for</param>
+        /// <returns>True if the bool is set</returns>
+        internal static bool ReadPlotBool(Stream input, int index)
+        {
+            IUnrealStream stream = OpenDecompressed(new UnrealStream(input, true, 50), true);
+
+            uint version = 0;
+            stream.Serialize(ref version);
+            if (version != 50)
+            {
+                throw new InvalidDataException($@"Unsupported LE1 save version {version}");
+            }
+
+            string characterId = null;
+            SaveTimeStamp createdDate = null;
+            stream.Serialize(ref characterId);
+            stream.Serialize(ref createdDate);
+
+            // Plot table for bools is the first part of the save. Bools are packed 32 per int
+            var intCount = stream.Stream.ReadInt32();
+            if (intCount < 0 || intCount > 0x10000)
+            {
+                // Probably invalid file
+                throw new InvalidDataException($@"Bad plot bool count {intCount}");
+            }
+            var boolVariables = new int[intCount];
+            stream.Serialize(ref boolVariables, intCount);
+
+            var packedIntIndex = index / 32; // Integer division will get us the starting index which is correct
+            if (index < 0 || packedIntIndex >= boolVariables.Length)
+            {
+                return false;
+            }
+            // Fetch packed int and then bitmask the index in it to test if 0 or not
+            // %32 uses the remainder via mod so it'll take the right index still
+            return (boolVariables[packedIntIndex] & (1 << (index % 32))) != 0;
+        }
+
         public void Serialize(IUnrealStream stream)
         {
             if (stream.Loading)
             {
                 // We must first decompress the save data
-                var saveMagic = stream.Stream.ReadUInt32();
-                if (saveMagic == 0x9E2A83C1)
-                {
-                    var blockSize = stream.Stream.ReadUInt32();
-                    // Entire compressed size/uncompressed size
-                    ChunkHeader fullHeader = new ChunkHeader();
-                    fullHeader.Serialize(stream);
-                    byte[] decompressed = new byte[fullHeader.UncompressedSize];
-                    MemoryStream uncompressedSaveData = new MemoryStream(decompressed);
-
-                    List<ChunkHeader> chunkHeaders = new();
-                    while (true)
-                    {
-                        var chunk = new ChunkHeader();
-                        chunk.Serialize(stream);
-                        chunkHeaders.Add(chunk);
-                        if (chunk.UncompressedSize < blockSize)
-                            break; // Found final one
-                    }
-
-                    for (int i = 0; i < chunkHeaders.Count; i++)
-                    {
-                        var chunk = chunkHeaders[i];
-                        byte[] decomp = new byte[chunk.UncompressedSize];
-                        var result = Zlib.Decompress(stream.Stream.ReadToBuffer(chunk.CompressedSize), decomp);
-                        if (result != chunk.UncompressedSize)
-                            Debug.WriteLine(@"uh oh");
-                        uncompressedSaveData.Write(decomp);
-                    }
-
-                    uncompressedSaveData.Position = 0;
-
-#if DEBUG
-                    // You can edit this to save the decompressed data to a file for testing.
-                    //uncompressedSaveData.WriteToFile(@"B:\UserProfile\Documents\BioWare\Mass Effect Legendary Edition\Save\ME1\Jlock00\Jlock_00_01.decompressed");
-#endif
-                    stream = new UnrealStream(uncompressedSaveData, true, stream.Version);
-                }
-                else
-                {
-                    // File is decompressed already - don't know if game will support this, but whatever ;)
-                    stream.Stream.Position -= 4;
-                }
+                stream = OpenDecompressed(stream);
             }
 
             stream.Serialize(ref SaveFormatVersion);
