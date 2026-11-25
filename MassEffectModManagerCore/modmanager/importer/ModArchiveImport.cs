@@ -3,6 +3,7 @@ using ME3TweaksModManager.modmanager.gameini;
 using ME3TweaksModManager.modmanager.helpers;
 using ME3TweaksModManager.modmanager.localizations;
 using ME3TweaksModManager.modmanager.me3tweaks.services;
+using ME3TweaksModManager.modmanager.milan.updater;
 using ME3TweaksModManager.modmanager.objects.batch;
 using ME3TweaksModManager.modmanager.objects.mod.texture;
 using SevenZip;
@@ -251,6 +252,11 @@ namespace ME3TweaksModManager.modmanager.importer
         public EModImportResult ImportResult { get; private set; }
 
         /// <summary>
+        /// Set if the archive is an LMP update instead of mod archive
+        /// </summary>
+        internal LMPUpdateArchiveInfo LMPUpdate { get; private set; }
+
+        /// <summary>
         /// Nexus Mod download object. Not sure we should keep this reference.
         /// </summary>
         public NexusModDownload UpdateModObject { get; set; }
@@ -273,7 +279,8 @@ namespace ME3TweaksModManager.modmanager.importer
             nbw.DoWork += (sender, args) =>
             {
                 InspectArchiveBackgroundThread(sender, args);
-                if (!IsCancelRequested && CompressedMods.OfType<Mod>().Any(mod => mod.RequiresModManagerUpdate))
+                // LMP updates can't be auto-imported (for now) - save to cache so user doesn't lose it (literally and figuratively)
+                if (!IsCancelRequested && (CompressedMods.OfType<Mod>().Any(mod => mod.RequiresModManagerUpdate) || (AutomatedMode && LMPUpdate != null)))
                 {
                     args.Result = SaveBuildBlockedArchive((string)args.Argument);
                 }
@@ -407,6 +414,16 @@ namespace ME3TweaksModManager.modmanager.importer
                 {
                     M3Log.Information(@"Import was canceled, not importing mods from archive");
                     CurrentState = EModArchiveImportState.CANCELED;
+                }
+                else if (LMPUpdate != null)
+                {
+                    // Temporary block - LMP updates can't be done through this flow
+                    // Needs the user to pick and confirm the library copy
+                    ActionText = retainedArchivePath != null
+                        ? $"Legendary Edition Multiplayer updates must be applied by dropping them onto Mod Manager. The update was saved to {retainedArchivePath}"
+                        : "Legendary Edition Multiplayer updates must be applied by dropping them onto Mod Manager. The download couldn't be saved, so download it again manually.";
+                    ArchiveStream?.Dispose();
+                    SetImportErrorState();
                 }
                 else if (buildBlockedMods.Count > 0 && !CompressedMods.Any(mod => mod.SelectedForImport && mod.ValidMod))
                 {
@@ -651,7 +668,8 @@ namespace ME3TweaksModManager.modmanager.importer
                 });
             }
 
-            ScanFailureReason = ModArchiveInspector.FindModsInArchive(pathOverride ?? archive, AddCompressedModCallback, OnModFailedToLoad, AddTextureModCallback, AddBIQCallback, ActionTextUpdateCallback, archiveStream: ArchiveStream, forcedMD5: calculatedMD5);
+            ScanFailureReason = ModArchiveInspector.FindModsInArchive(pathOverride ?? archive, AddCompressedModCallback, OnModFailedToLoad, AddTextureModCallback, AddBIQCallback, ActionTextUpdateCallback, archiveStream: ArchiveStream, forcedMD5: calculatedMD5,
+                foundLMPUpdate: update => LMPUpdate = update);
         }
 
         /// <summary>

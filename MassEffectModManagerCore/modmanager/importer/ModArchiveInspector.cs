@@ -13,6 +13,7 @@ using ME3TweaksCore.Services.ThirdPartyModIdentification;
 using ME3TweaksModManager.modmanager.gameini;
 using ME3TweaksModManager.modmanager.localizations;
 using ME3TweaksModManager.modmanager.me3tweaks.services;
+using ME3TweaksModManager.modmanager.milan.updater;
 using ME3TweaksModManager.modmanager.objects.batch;
 using ME3TweaksModManager.modmanager.objects.mod;
 using ME3TweaksModManager.modmanager.objects.mod.texture;
@@ -42,7 +43,8 @@ namespace ME3TweaksModManager.modmanager.importer
             Action<string> currentOperationTextCallback = null,
             string forcedMD5 = null,
             long forcedSize = -1,
-            Stream archiveStream = null)
+            Stream archiveStream = null,
+            Action<LMPUpdateArchiveInfo> foundLMPUpdate = null)
         {
             string relayVersionResponse = @"-1";
             List<Mod> internalModList = new List<Mod>(); //internal mod list is for this function only so we don't need a callback to get our list since results are returned immediately
@@ -86,6 +88,8 @@ namespace ME3TweaksModManager.modmanager.importer
             var me2mods = new List<ArchiveFileInfo>(); //ME2 RCW Mods
             var textureModEntries = new List<ArchiveFileInfo>(); //TPF MEM MOD files
             var batchQueueEntries = new List<ArchiveFileInfo>(); //BIQ2 files (old biq are not supported)
+            var lmpUpdateManifestEntries = new List<ArchiveFileInfo>();
+            var lmpUpdateBundleEntries = new List<ArchiveFileInfo>();
             try
             {
                 foreach (var entry in archiveFile.ArchiveFileData)
@@ -114,6 +118,14 @@ namespace ME3TweaksModManager.modmanager.importer
                         else if (extension is BatchLibraryInstallQueue.QUEUE_VERSION_BIQ2_EXTENSION)
                         {
                             batchQueueEntries.Add(entry);
+                        }
+                        else if (extension.Equals(LMPUpdateFormat.ManifestExtension, StringComparison.OrdinalIgnoreCase))
+                        {
+                            lmpUpdateManifestEntries.Add(entry);
+                        }
+                        else if (extension.Equals(LMPUpdateFormat.BundleExtension, StringComparison.OrdinalIgnoreCase))
+                        {
+                            lmpUpdateBundleEntries.Add(entry);
                         }
                     }
                 }
@@ -156,6 +168,55 @@ namespace ME3TweaksModManager.modmanager.importer
                 }
 
                 return null;
+            }
+
+            // Found an LMP update
+            if (foundLMPUpdate != null && lmpUpdateManifestEntries.Count == 1 && lmpUpdateBundleEntries.Count == 1)
+            {
+                string failure = null;
+                try
+                {
+                    // Read the manifest for the update
+                    currentOperationTextCallback?.Invoke(M3L.GetString(M3L.string_interp_readingX, lmpUpdateManifestEntries[0].FileName));
+                    using var ms = new MemoryStream();
+                    archiveFile.ExtractFile(lmpUpdateManifestEntries[0].Index, ms);
+                    var bytes = ms.ToArray();
+                    var manifest = LMPUpdateManifest.Deserialize(bytes);
+                    if (manifest.Game != @"LMP")
+                    {
+                        throw new Exception($@"Invalid LMP update file (wrong game: {manifest.Game})");
+                    }
+                    M3Log.Information($@"Archive is an LMP update: {manifest.ModName} {manifest.FromVersion} -> {manifest.ToVersion}");
+                    foundLMPUpdate(new LMPUpdateArchiveInfo
+                    {
+                        ArchivePath = filepath,
+                        ArchiveStream = archiveStream,
+                        ManifestBytes = bytes,
+                        Manifest = manifest,
+                        BundleIndex = lmpUpdateBundleEntries[0].Index,
+                        BundleSize = (long)lmpUpdateBundleEntries[0].Size
+                    });
+                }
+                catch (LMPUpdateFormatException e)
+                {
+                    M3Log.Error($@"Unsupported LMP update {filepath}: {e.Message}");
+                    failure = e.Message;
+                }
+                catch (Exception e)
+                {
+                    M3Log.Exception(e, $@"Unable to read LMP update manifest in {filepath}:");
+                    failure = $"This Legendary Edition Multiplayer update file can't be read. It may be damaged or incomplete.\n\n{e.Message}";
+                }
+
+                if (closeStreamOnComplete)
+                {
+                    archiveFile?.Dispose();
+                }
+                else
+                {
+                    archiveFile?.DisposeObjectOnly();
+                }
+                return failure;
             }
 
             // This updates the found files list to

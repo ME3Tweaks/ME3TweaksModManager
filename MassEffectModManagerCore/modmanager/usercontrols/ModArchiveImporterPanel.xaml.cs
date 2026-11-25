@@ -78,6 +78,14 @@ namespace ME3TweaksModManager.modmanager.usercontrols
         {
             if (MAI.CurrentState == EModArchiveImportState.SCANCOMPLETED)
             {
+                // LMP updates go straight to the Milan update panel
+                if (MAI.LMPUpdate != null)
+                {
+                    handingOffArchive = true;
+                    OnClosing(new DataEventArgs(MAI.LMPUpdate));
+                    return;
+                }
+
                 // Setup UI for scan results
                 if (MAI.ScanFailureReason != null)
                 {
@@ -154,9 +162,14 @@ namespace ME3TweaksModManager.modmanager.usercontrols
 
         private bool openedMultipanel = false;
 
+        /// <summary>
+        /// Set when the archive stream is being handed to another panel
+        /// </summary>
+        private bool handingOffArchive;
+
         protected override void OnClosing(DataEventArgs args)
         {
-            if (MAI.ArchiveStream is FileStream fs)
+            if (!handingOffArchive && MAI.ArchiveStream is FileStream fs)
             {
                 // Memorystream does not need disposed
                 fs.Dispose();
