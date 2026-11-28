@@ -248,6 +248,14 @@ namespace ME3TweaksModManager.modmanager.objects.mod
                     }
 
                     var strRefs = talkFile.StringRefs.ToList();
+
+                    // Look up against the working list so IDs added by this file are found too
+                    var strRefMap = new Dictionary<int, TLKStringRef>(strRefs.Count);
+                    foreach (var sr in strRefs)
+                    {
+                        strRefMap.TryAdd(sr.StringID, sr);
+                    }
+
                     int numDone = 0;
                     if (strRefs.Any())
                     {
@@ -258,11 +266,12 @@ namespace ME3TweaksModManager.modmanager.objects.mod
                         var tlkId = int.Parse(node.Element(@"id").Value);
                         var data = node.Element(@"data").Value;
 
-                        TLKStringRef strRef = talkFile.StringRefs.FirstOrDefault(x => x.StringID == tlkId);
-                        if (strRef == null)
+                        if (!strRefMap.TryGetValue(tlkId, out var strRef))
                         {
                             M3Log.Information($@"Adding new TLK id {tlkId}", Settings.LogModInstallation);
-                            strRefs.Add(new TLKStringRef(tlkId, data));
+                            strRef = new TLKStringRef(tlkId, data);
+                            strRefs.Add(strRef);
+                            strRefMap[tlkId] = strRef;
                         }
                         else
                         {
@@ -283,6 +292,10 @@ namespace ME3TweaksModManager.modmanager.objects.mod
                     HuffmanCompression huff = new HuffmanCompression();
                     huff.LoadInputData(strRefs);
                     huff.SerializeTalkfileToExport(exp);
+
+                    // Update set string refs so next application applies against updated and not just against the original loaded set
+                    talkFile.StringRefs = strRefs;
+
                     if (savePackage && package.IsModified)
                     {
                         M3Log.Information($@"Saving TLKMerged package {packagePath}");

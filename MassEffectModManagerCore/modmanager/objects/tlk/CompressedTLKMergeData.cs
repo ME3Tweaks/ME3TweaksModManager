@@ -187,6 +187,7 @@ namespace ME3TweaksModManager.modmanager.objects.tlk
             var header = new MemoryStream(LZMA.Decompress(streamData.ReadToBuffer(compSize), decompSize));
 
             var fileCount = header.ReadInt32();
+            var entries = new List<(string name, TLKMergeCompressedInfo info)>(fileCount);
             for (int i = 0; i < fileCount; i++)
             {
                 var name = header.ReadStringUnicodeNull();
@@ -199,8 +200,7 @@ namespace ME3TweaksModManager.modmanager.objects.tlk
                     optionKeyId = (byte)header.ReadByte();
                 }
 
-                var info = new TLKMergeCompressedInfo(dataStartOffset, decompressedSize, compressedSize, optionKeyId);
-                c.CompressedInfo[name] = info;
+                entries.Add((name, new TLKMergeCompressedInfo(dataStartOffset, decompressedSize, compressedSize, optionKeyId)));
             }
 
             // Read option key names
@@ -211,6 +211,13 @@ namespace ME3TweaksModManager.modmanager.objects.tlk
                 {
                     c.OptionKeys.Add(header.ReadStringUnicodeNull());
                 }
+            }
+
+            // 11/27/2026 Key by path not just filename
+            foreach (var entry in entries)
+            {
+                var key = entry.info.optionKeyId == OPTIONKEY_NONE ? entry.name : Path.Combine(c.OptionKeys[entry.info.optionKeyId], entry.name);
+                c.CompressedInfo[key] = entry.info;
             }
 
             var dataBlockSize = streamData.ReadInt32();
@@ -395,14 +402,9 @@ namespace ME3TweaksModManager.modmanager.objects.tlk
                 int total = CompressedInfo.Count;
                 foreach (var fileInfo in CompressedInfo)
                 {
+                    // Option files already have their subfolder in the key
                     string outF = Path.Combine(outputDirectory, fileInfo.Key);
-                    if (fileInfo.Value.optionKeyId != OPTIONKEY_NONE)
-                    {
-                        // subfolder
-                        var outFolder = Path.Combine(outputDirectory, OptionKeys[fileInfo.Value.optionKeyId]);
-                        Directory.CreateDirectory(outFolder);
-                        outF = Path.Combine(outFolder, fileInfo.Key);
-                    }
+                    Directory.CreateDirectory(Directory.GetParent(outF).FullName);
 
                     using var outS = File.Open(outF, FileMode.Create, FileAccess.Write);
                     M3Log.Information($@"M3ZA: Decompressing {fileInfo.Key} to {outF}");
