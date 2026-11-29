@@ -1339,6 +1339,19 @@
                         </MenuItem.Icon>
                     </MenuItem>
                     <MenuItem
+                        ui:SharedUIBindings.DevModeGenerationLE="True"
+                        Header="{DynamicResource string_morphFaceEditor}"
+                        Name="MorphFaceEditor_MenuItem"
+                        Click="LaunchExternalTool_Clicked"
+                        ToolTip="{DynamicResource string_tooltip_morphFaceEditor}">
+                        <MenuItem.Icon>
+                            <Image
+                                Source="/modmanager/toolicons/morphfaceeditor_32.png"
+                                Width="16"
+                                RenderOptions.BitmapScalingMode="HighQuality" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem
                         Header="{DynamicResource string_developerTools}"
                         Style="{StaticResource MenuItemHeaderStyle}"
                         Visibility="{Binding Path=(modmanager:Settings.DeveloperMode), Converter={StaticResource BoolToVisibilityConverter}}" />

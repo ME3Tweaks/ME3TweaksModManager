@@ -3380,5 +3380,9 @@
     <!-- 0={Game name}, 1={Invite code} -->
     <system:String x:Key="string_dialog_invalidJoinLink">This join link is not valid. Ask for a new one, or enter the invite code in the game.</system:String>
 
+    <!-- Morph Face Editor - noun -->
+    <system:String x:Key="string_morphFaceEditor">Morph Face Editor</system:String>
+    <system:String x:Key="string_tooltip_morphFaceEditor">Edit morph faces with a live 3D preview</system:String>
+
 
 </ResourceDictionary>

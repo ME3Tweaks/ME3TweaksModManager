@@ -44,6 +44,7 @@ namespace ME3TweaksModManager.modmanager.usercontrols
         public const string ME2R = @"Mass Effect 2 Randomizer";
         public const string FVBCCU = @"FVBCCU"; // Femshep vs BroShep Clone Configuration Utility
         public const string TRILOGYSAVEEDITOR_CMD = @"Trilogy Save Editor (CLI)"; // For installing headmorphs
+        public const string MorphFaceEditor = @"Morph Face Editor"; // LE only, by AudemusN7
         private string tool;
 
         public static List<string> ToolsCheckedForUpdatesInThisSession = new List<string>();
@@ -77,6 +78,8 @@ namespace ME3TweaksModManager.modmanager.usercontrols
                         return @"/modmanager/toolicons/egmsettings_big.png";
                     case FVBCCU:
                         return @"/modmanager/toolicons/fvbccu_big.png";
+                    case MorphFaceEditor:
+                        return @"/modmanager/toolicons/morphfaceeditor_big.png";
 
                     default:
                         return null;
@@ -223,6 +226,16 @@ namespace ME3TweaksModManager.modmanager.usercontrols
                     latestRelease = release;
                     downloadLink = new Uri(asset.BrowserDownloadUrl);
                     break;
+                }
+                else if (tool == MorphFaceEditor)
+                {
+                    // Release also ships manifest/checksum files, we want the zip
+                    asset = release.Assets.FirstOrDefault(isMorphFaceEditorAsset);
+                    if (asset == null)
+                    {
+                        M3Log.Warning($@"No applicable assets in release tag {release.TagName} for Morph Face Editor, skipping");
+                        continue;
+                    }
                 }
 
                 if (asset != null)
@@ -448,6 +461,10 @@ namespace ME3TweaksModManager.modmanager.usercontrols
                 case TRILOGYSAVEEDITOR_CMD:
                     toolGithubOwner = @"KarlitosVII";
                     toolGithubRepoName = @"trilogy-save-editor-cli";
+                    break;
+                case MorphFaceEditor:
+                    toolGithubOwner = @"AudemusN7";
+                    toolGithubRepoName = @"LEBioMorphFaceEditor";
                     break;
             }
 
@@ -728,6 +745,12 @@ namespace ME3TweaksModManager.modmanager.usercontrols
                         }
                         break;
                     }
+                case MorphFaceEditor:
+                    {
+                        // Framework-dependent .NET 10 desktop app
+                        netVersion = 10;
+                        break;
+                    }
             }
 
             if (netVersion > 0 && !await M3Utilities.IsNetRuntimeInstalled(netVersion))
@@ -761,9 +784,21 @@ namespace ME3TweaksModManager.modmanager.usercontrols
                 {
                     return release.Assets.Any(x => x.Name == @"MassEffectModderNoGui-v" + release.TagName + @".7z");
                 }
+                if (tool is MorphFaceEditor)
+                {
+                    return release.Assets.Any(isMorphFaceEditorAsset);
+                }
                 return true; //We don't check the others
             }
             return false;
+        }
+
+        /// <summary>
+        /// Custom name-based pattern matcher
+        /// </summary>
+        private static bool isMorphFaceEditorAsset(ReleaseAsset asset)
+        {
+            return asset.Name.StartsWith(@"MorphFaceEditor-", StringComparison.OrdinalIgnoreCase) && asset.Name.EndsWith(@"-win-x64.zip", StringComparison.OrdinalIgnoreCase);
         }
 
         public static string GetToolStoragePath(string tool)
@@ -833,6 +868,7 @@ namespace ME3TweaksModManager.modmanager.usercontrols
             if (toolname == EGMSettingsLE) return @"EGMSettings.exe";
             if (toolname == FVBCCU) return @"FSvBSC3.exe";
             if (toolname == TRILOGYSAVEEDITOR_CMD) return @"trilogy-save-editor-cli.exe";
+            if (toolname == MorphFaceEditor) return @"MorphFaceEditor.exe";
             return toolname.Replace(@" ", @"") + @".exe";
         }
 
