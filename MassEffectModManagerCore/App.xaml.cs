@@ -525,7 +525,7 @@ namespace ME3TweaksModManager
 #if DEBUG
                 version += @" DEBUG";
 #elif PRERELEASE
-                 version += " PRERELEASE | DO NOT SHARE PICTURES, MODS, OR LOGS FROM THIS BUILD";
+                 version += " PRERELEASE";
 #endif
                 // TODO CHANGE THIS
                 return $"{version}, Build {BuildNumber}";
@@ -540,7 +540,7 @@ namespace ME3TweaksModManager
 #if DEBUG
                 version += @" DEBUG";
 #elif PRERELEASE
-                 version += " PRERELEASE | DO NOT SHARE PICTURES, MODS, OR LOGS FROM THIS BUILD";
+                 version += " PRERELEASE";
 #endif
                 return $"ME3Tweaks Mod Manager {version} (Build {BuildNumber})";
             }
