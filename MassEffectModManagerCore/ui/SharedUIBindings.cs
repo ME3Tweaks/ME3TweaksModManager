@@ -172,6 +172,43 @@ namespace ME3TweaksModManager.ui
                 }
             }
         }
+
+        public static bool GetDevModeGenerationLE(DependencyObject obj)
+        {
+            return (bool)obj.GetValue(DevModeGenerationLEProperty);
+        }
+
+        public static void SetDevModeGenerationLE(DependencyObject obj, bool value)
+        {
+            obj.SetValue(DevModeGenerationLEProperty, value);
+        }
+
+        /// <summary>
+        /// Visible only when LE generation is on and developer mode is enabled
+        /// </summary>
+        public static readonly DependencyProperty DevModeGenerationLEProperty = DependencyProperty.RegisterAttached(@"DevModeGenerationLE", typeof(bool), typeof(SharedUIBindings), new PropertyMetadata(false, OnDevModeGenerationLEVisibilityChanged));
+
+        private static void OnDevModeGenerationLEVisibilityChanged(object sender, DependencyPropertyChangedEventArgs args)
+        {
+            if (sender is FrameworkElement element)
+            {
+                if ((bool)args.NewValue)
+                {
+                    var genPath = new PropertyPath(@"(0)", typeof(Settings).GetProperty(nameof(Settings.GenerationSettingLE)));
+                    var devModePath = new PropertyPath(@"(0)", typeof(Settings).GetProperty(nameof(Settings.DeveloperMode)));
+
+                    var binding = new MultiBinding();
+                    binding.Bindings.Add(new Binding() { Path = genPath, Mode = BindingMode.OneWay });
+                    binding.Bindings.Add(new Binding() { Path = devModePath, Mode = BindingMode.OneWay });
+                    binding.Converter = new MultiBoolToVisibilityConverter();
+                    element.SetBinding(UIElement.VisibilityProperty, binding);
+                }
+                else
+                {
+                    BindingOperations.ClearBinding(element, UIElement.VisibilityProperty);
+                }
+            }
+        }
         #endregion
     }
 }
