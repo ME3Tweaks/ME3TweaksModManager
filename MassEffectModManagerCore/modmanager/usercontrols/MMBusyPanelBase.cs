@@ -45,12 +45,27 @@ namespace ME3TweaksModManager.modmanager.usercontrols
         /// </summary>
         public Window window { get; set; }
         protected MainWindow mainwindow;
+
+        /// <summary>
+        /// The host this panel last ran OnPanelVisible() under
+        /// </summary>
+        private DependencyObject visibleParent;
+        private bool hasBeenVisible;
+
         private void UserControl_Loaded(object sender, RoutedEventArgs e)
         {
             window = Window.GetWindow(this);
             mainwindow = window as MainWindow;
             window.KeyDown += HandleKeyPress;
             
+            // Suppresses RDP connection creating OnPanelVisible() firing twice
+            if (hasBeenVisible && Parent == visibleParent)
+            {
+                return;
+            }
+            hasBeenVisible = true;
+            visibleParent = Parent;
+
             // 01/16/2026: Observed deadlock behavior, so lock is removed
             // Lock removed - PopulateTargets() already locks this object internally
             // This prevents deadlock when PopulateTargets is running on background thread
