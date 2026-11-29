@@ -78,7 +78,7 @@ namespace ME3TweaksModManager.modmanager.usercontrols
             LE3Installed = availableTargets.Any(x => x.Game == MEGame.LE3);
 
             BackupStatusesOT.ReplaceAll(BackupService.GameBackupStatuses.Where(x => x.Game.IsOTGame() && MEGameSelector.IsGenerationEnabledGame(x.Game)));
-            BackupStatusesLE.ReplaceAll(BackupService.GameBackupStatuses.Where(x => x.Game.IsLEGame() && MEGameSelector.IsGenerationEnabledGame(x.Game)));
+            BackupStatusesLE.ReplaceAll(BackupService.GameBackupStatuses.Where(x => x.Game.IsLEGame() && x.Game != MEGame.LMP && MEGameSelector.IsGenerationEnabledGame(x.Game)));
 
             LoadCommands();
         }
