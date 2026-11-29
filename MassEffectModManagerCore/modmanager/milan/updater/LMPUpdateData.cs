@@ -94,7 +94,7 @@ namespace ME3TweaksModManager.modmanager.milan.updater
 
         private static void CopyRange(Stream source, long offset, long length, Stream output)
         {
-            var buf = new byte[Math.Min(length, 4 << 20)];
+            var buf = new byte[Math.Min(length, (int)FileSize.MebiByte * 4)];
             source.Position = offset;
             while (length > 0)
             {
