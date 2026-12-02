@@ -260,8 +260,7 @@ namespace ME3TweaksModManager.modmanager.helpers
             string cachePath = null;
             try
             {
-                var cacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "ME3TweaksModManager", "ME3ProfileImports");
+                var cacheDir = LmpProfileImport.ImportCacheFolder;
                 Directory.CreateDirectory(cacheDir);
                 cachePath = Path.Combine(cacheDir, $"ME3_MP_Profile_{DateTime.UtcNow:yyyyMMddTHHmmssfffZ}_{Guid.NewGuid():N}.json");
                 File.WriteAllText(cachePath, json, new UTF8Encoding(false));

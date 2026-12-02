@@ -10,6 +10,11 @@ namespace ME3TweaksModManager.modmanager.helpers
     internal static class LmpProfileImport
     {
         /// <summary>
+        /// Where ME3 exports and N7HQ archives are kept after import
+        /// </summary>
+        public static string ImportCacheFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"ME3TweaksModManager", @"ME3ProfileImports");
+
+        /// <summary>
         /// Writes to a temp file, reads it back, then swaps it in.
         /// </summary>
         /// <returns>The written MP_Profile path</returns>

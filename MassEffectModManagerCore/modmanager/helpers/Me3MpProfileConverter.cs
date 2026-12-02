@@ -99,6 +99,33 @@ namespace ME3TweaksModManager.modmanager.helpers
             return stream.ToArray();
         }
 
+        /// <summary>
+        /// Reads a local profile from byte array
+        /// </summary>
+        internal static LocalProfile ReadProfile(byte[] profileBytes)
+        {
+            using var ms = new MemoryStream(profileBytes, false);
+            return LocalProfile.DeserializeLocalProfile(ms, MEGame.LMP, false, false);
+        }
+
+        /// <summary>
+        /// Turns a profile into a mapped dictionary
+        /// </summary>
+        internal static SortedDictionary<int, object> ToSettings(LocalProfile profile)
+        {
+            var settings = new SortedDictionary<int, object>();
+            foreach (var (id, setting) in profile.ProfileSettings)
+            {
+                settings[id] = setting.DataType switch
+                {
+                    ProfileSetting.EProfileSettingType.STRING => setting.DataAsString,
+                    ProfileSetting.EProfileSettingType.INT => setting.DataAsInt,
+                    _ => throw new InvalidDataException($@"MP_Profile setting {id} has unsupported data type for writing")
+                };
+            }
+            return settings;
+        }
+
         public static void ValidateFile(string path)
         {
             // LMP reads an uncompressed, versionless profile. Read it back with the shared parser.

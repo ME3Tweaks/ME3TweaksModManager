@@ -84,18 +84,7 @@ namespace ME3TweaksModManager.modmanager.milan
         /// <returns>The new profile, or null if nothing changed</returns>
         internal static byte[] ApplyToProfile(LocalProfile profile, IEnumerable<int> variableIds)
         {
-            var settings = new SortedDictionary<int, object>();
-            foreach (var (id, setting) in profile.ProfileSettings)
-            {
-                // Only write the types we know about
-                settings[id] = setting.DataType switch
-                {
-                    ProfileSetting.EProfileSettingType.STRING => setting.DataAsString,
-                    ProfileSetting.EProfileSettingType.INT => setting.DataAsInt,
-                    _ => throw new InvalidDataException($@"MP_Profile setting {id} has unsupported data type for writing")
-                };
-            }
-
+            var settings = Me3MpProfileConverter.ToSettings(profile);
             if (!settings.TryGetValue(0, out var value) || value is not string baseSetting)
             {
                 throw new InvalidDataException(@"MP_Profile has no base setting");
