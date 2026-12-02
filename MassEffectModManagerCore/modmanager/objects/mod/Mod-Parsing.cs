@@ -175,10 +175,16 @@ namespace ME3TweaksModManager.modmanager.objects.mod
             {
                 if (ModClassicUpdateCode > 0) return true;
                 if (ModModMakerID > 0) return true;
+                if (IsLMPMilan) return true; // ME3Tweaks LMP update service
                 if (NexusModID > 0 && NexusUpdateCheck && NexusUpdaterService.IsNexusCodeWhitelisted(Game, NexusModID)) return true;
                 return false;
             }
         }
+
+        /// <summary>
+        /// If the mod is Project Milan (LMP, not launcher)
+        /// </summary>
+        public bool IsLMPMilan => Game == MEGame.LMP && IsProjectMilan;
 
         /// <summary>
         /// Indicates if this mod has the relevant information attached to it for updates from ME3Tweaks. That is, classic update code or modmaker id

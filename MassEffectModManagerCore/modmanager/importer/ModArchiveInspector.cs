@@ -178,24 +178,9 @@ namespace ME3TweaksModManager.modmanager.importer
                 {
                     // Read the manifest for the update
                     currentOperationTextCallback?.Invoke(M3L.GetString(M3L.string_interp_readingX, lmpUpdateManifestEntries[0].FileName));
-                    using var ms = new MemoryStream();
-                    archiveFile.ExtractFile(lmpUpdateManifestEntries[0].Index, ms);
-                    var bytes = ms.ToArray();
-                    var manifest = LMPUpdateManifest.Deserialize(bytes);
-                    if (manifest.Game != @"LMP")
-                    {
-                        throw new Exception($@"Invalid LMP update file (wrong game: {manifest.Game})");
-                    }
-                    M3Log.Information($@"Archive is an LMP update: {manifest.ModName} {manifest.FromVersion} -> {manifest.ToVersion}");
-                    foundLMPUpdate(new LMPUpdateArchiveInfo
-                    {
-                        ArchivePath = filepath,
-                        ArchiveStream = archiveStream,
-                        ManifestBytes = bytes,
-                        Manifest = manifest,
-                        BundleIndex = lmpUpdateBundleEntries[0].Index,
-                        BundleSize = (long)lmpUpdateBundleEntries[0].Size
-                    });
+                    var update = LMPUpdateArchiveInfo.Read(archiveFile, lmpUpdateManifestEntries[0], lmpUpdateBundleEntries[0], filepath, archiveStream);
+                    M3Log.Information($@"Archive is an LMP update: {update.Manifest.ModName} {update.Manifest.FromVersion} -> {update.Manifest.ToVersion}");
+                    foundLMPUpdate(update);
                 }
                 catch (LMPUpdateFormatException e)
                 {

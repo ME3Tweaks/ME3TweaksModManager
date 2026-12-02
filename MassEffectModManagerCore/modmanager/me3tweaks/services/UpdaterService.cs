@@ -14,6 +14,7 @@ using ME3TweaksCore.Helpers;
 using ME3TweaksCore.Misc;
 using ME3TweaksModManager.modmanager.helpers;
 using ME3TweaksModManager.modmanager.localizations;
+using ME3TweaksModManager.modmanager.milan.updater;
 using ME3TweaksModManager.modmanager.objects;
 using ME3TweaksModManager.modmanager.objects.mod;
 using ME3TweaksModManager.modmanager.telemetry;
@@ -720,6 +721,60 @@ namespace ME3TweaksModManager.modmanager.me3tweaks.services
                 CanUpdate = false; // We cannot update this file.
                 UIStatusString = M3L.GetString(M3L.string_updateFailed);
                 DownloadButtonText = reason;
+            }
+        }
+
+        /// <summary>
+        /// LMP-specific updates
+        /// </summary>
+        [Localizable(true)]
+        public class LMPModUpdateInfo : ModUpdateInfo
+        {
+            public LMPOnlineManifest OnlineManifest { get; init; }
+
+            /// <summary>
+            /// Contains the online delta information about this update
+            /// Null if there's no delta but there's still an update (full update)
+            /// </summary>
+            public LMPOnlineDelta Delta { get; init; }
+
+            public string UIStatusString { get; set; }
+            public string DownloadSizeText { get; set; }
+            public string ChangelogUrl => OnlineManifest?.ChangelogUrl;
+            public bool HasChangelogUrl => !string.IsNullOrWhiteSpace(ChangelogUrl);
+
+            /// <summary>
+            /// If delta is populated and is applicable
+            /// </summary>
+            public bool CanApplyDelta => Delta != null && Delta.IsSupported;
+
+            internal override void SetLocalizedInfo()
+            {
+                base.SetLocalizedInfo();
+                changelog = OnlineManifest?.Changelog;
+                if (CanApplyDelta)
+                {
+                    UIStatusString = M3L.GetString(M3L.string_lmpDeltaUpdateAvailable);
+                    DownloadSizeText = M3L.GetString(M3L.string_interp_lmpDeltaDownloadSize, FileSize.FormatSize(Delta.Size));
+                    DownloadButtonText = M3L.GetString(M3L.string_downloadUpdate);
+                }
+                else
+                {
+                    UIStatusString = Delta == null ? M3L.GetString(M3L.string_lmpFullUpdateRequired) : M3L.GetString(M3L.string_lmpUpdateNeedsNewerModManager);
+                    DownloadSizeText = null;
+                    DownloadButtonText = M3L.GetString(M3L.string_openDownloadPage);
+                }
+            }
+
+            /// <summary>
+            /// Marks the update as applied
+            /// </summary>
+            internal void MarkUpdated()
+            {
+                UpdateInProgress = false;
+                CanUpdate = false;
+                DownloadButtonText = M3L.GetString(M3L.string_updated);
+                CommandManager.InvalidateRequerySuggested();
             }
         }
 

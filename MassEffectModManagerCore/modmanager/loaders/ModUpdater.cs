@@ -1,6 +1,8 @@
 ﻿using System.Windows;
+using LegendaryExplorerCore.Helpers;
 using ME3TweaksCore.Misc;
 using ME3TweaksModManager.modmanager.localizations;
+using ME3TweaksModManager.modmanager.milan.updater;
 using ME3TweaksModManager.modmanager.nexusmodsintegration;
 using ME3TweaksModManager.modmanager.objects.mod;
 using ME3TweaksModManager.modmanager.usercontrols;
@@ -75,18 +77,23 @@ namespace ME3TweaksModManager.modmanager.loaders
                 BackgroundTaskEngine.SubmitBackgroundTaskUpdate(bgTask, newStr);
             }
 
-            var updateManifestModInfos = M3OnlineContent.CheckForModUpdates(updatableMods, restoreMode, updateCheckProgressCallback);
+            // LMP has its own update service independent of Nexus/Classic
+            var lmpMods = updatableMods.Where(x => x.IsLMPMilan).ToList();
+            var otherMods = updatableMods.Where(x => !x.IsLMPMilan).ToList();
+
+            var updates = new List<ModUpdateInfo>();
+            var updateManifestModInfos = otherMods.Count > 0 ? M3OnlineContent.CheckForModUpdates(otherMods, restoreMode, updateCheckProgressCallback) : new List<ModUpdateInfo>();
             if (updateManifestModInfos != null)
             {
                 //Calculate CLASSIC Updates
-                var updates = updateManifestModInfos.Where(x => x.updatecode > 0 && (x.applicableUpdates.Count > 0 || x.filesToDelete.Count > 0)).ToList();
+                updates.AddRange(updateManifestModInfos.Where(x => x.updatecode > 0 && (x.applicableUpdates.Count > 0 || x.filesToDelete.Count > 0)));
                 foreach (var v in updates)
                 {
                     M3Log.Information($@"Classic mod out of date: {v.mod.ModName} {v.mod.ParsedModVersion}, server version: {v.LocalizedServerVersionString}");
                 }
 
                 //Calculate MODMAKER Updates
-                foreach (var mm in updatableMods.Where(x => x.ModModMakerID > 0))
+                foreach (var mm in otherMods.Where(x => x.ModModMakerID > 0))
                 {
                     var matchingServerMod = updateManifestModInfos.FirstOrDefault(x => x is M3OnlineContent.ModMakerModUpdateInfo mmui && mmui.ModMakerId == mm.ModModMakerID);
                     if (matchingServerMod != null)
@@ -110,7 +117,7 @@ namespace ME3TweaksModManager.modmanager.loaders
                 }
 
                 //Calculate NEXUSMOD Updates
-                foreach (var mm in updatableMods.Where(x => x.NexusModID > 0 && x.ModClassicUpdateCode == 0)) //check zero as Mgamerz's mods will list me3tweaks with a nexus code still for integrations
+                foreach (var mm in otherMods.Where(x => x.NexusModID > 0 && x.ModClassicUpdateCode == 0))
                 {
                     var matchingUpdateInfoForMod = updateManifestModInfos.OfType<M3OnlineContent.NexusModUpdateInfo>().FirstOrDefault(x => x.NexusModsId == mm.NexusModID);
                     if (matchingUpdateInfoForMod != null)
@@ -132,35 +139,90 @@ namespace ME3TweaksModManager.modmanager.loaders
                         }
                     }
                 }
-
-                updates = updates.Distinct().ToList();
-                if (updates.Count > 0)
-                {
-                    Application.Current.Dispatcher.Invoke(delegate
-                    {
-                        var modUpdatesNotificationDialog = new ModUpdateInformationPanel(updates);
-                        modUpdatesNotificationDialog.Close += (sender, args) =>
-                        {
-                            if (!mainWindow.HasQueuedPanel())
-                            {
-                                // No more batch panels so we should handle the result on Release
-                                mainWindow.HandleBatchPanelResult = true;
-                            }
-                            mainWindow.ReleaseBusyControl();
-                        };
-                        mainWindow.ShowBusyControl(modUpdatesNotificationDialog);
-                    });
-                }
             }
             else
             {
                 bgTask.FinishedUIText = M3L.GetString(M3L.string_errorCheckingForModUpdates);
+            }
+
+            if (lmpMods.Count > 0)
+            {
+                // Check LMP endpoint for update information
+                updateCheckProgressCallback(M3L.GetString(M3L.string_interp_checkingForModUpdatesX, lmpMods[0].ModName));
+                var lmpUpdates = CheckLMPForUpdates(lmpMods, restoreMode);
+                if (lmpUpdates == null)
+                {
+                    bgTask.FinishedUIText = M3L.GetString(M3L.string_errorCheckingForModUpdates);
+                }
+                else
+                {
+                    updates.AddRange(lmpUpdates);
+                }
+            }
+
+            updates = updates.Distinct().ToList();
+            if (updates.Count > 0)
+            {
+                Application.Current.Dispatcher.Invoke(delegate
+                {
+                    var modUpdatesNotificationDialog = new ModUpdateInformationPanel(updates);
+                    modUpdatesNotificationDialog.Close += (sender, args) =>
+                    {
+                        if (!mainWindow.HasQueuedPanel())
+                        {
+                            // No more batch panels so we should handle the result on Release
+                            mainWindow.HandleBatchPanelResult = true;
+                        }
+                        mainWindow.ReleaseBusyControl();
+                    };
+                    mainWindow.ShowBusyControl(modUpdatesNotificationDialog);
+                });
             }
             foreach (var m in updatableMods)
             {
                 m.IsCheckingForUpdates = false;
             }
             BackgroundTaskEngine.SubmitJobCompletion(bgTask);
+        }
+
+        /// <summary>
+        /// Checks the LMP update service for latest LMP update info
+        /// </summary>
+        private static List<ModUpdateInfo> CheckLMPForUpdates(List<Mod> lmpMods, bool restoreMode)
+        {
+            var manifest = LMPOnlineManifest.Fetch();
+            if (manifest == null)
+            {
+                // Failure already logged by Fetch
+                return null;
+            }
+
+            var results = new List<ModUpdateInfo>();
+
+            foreach (var mod in lmpMods)
+            {
+                if (!restoreMode && !manifest.IsNewerThan(mod))
+                {
+                    continue;
+                }
+
+                // Restore mode forces full redownload
+                var delta = restoreMode ? null : manifest.FindDelta(mod);
+                var info = new LMPModUpdateInfo
+                {
+                    mod = mod,
+                    OnlineManifest = manifest,
+                    Delta = delta,
+                    versionstr = manifest.LatestVersion
+                };
+                // Set UI variables
+                info.ResolveVersionVar();
+                info.SetLocalizedInfo();
+                results.Add(info);
+                M3Log.Information($@"LMP out of date: {mod.ModName} {mod.ModVersionString}, server version: {manifest.LatestVersion}");
+                M3Log.Information(delta != null ? $"Delta update available ({FileSize.FormatSize(delta.Size)} with {delta.Parts.Count} parts" : "Full update required");
+            }
+            return results;
         }
 
         public static List<ModUpdateInfo> CheckForModUpdatesAgainstNexusAPI(List<Mod> updatableMods)
