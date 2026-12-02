@@ -2193,6 +2193,36 @@ namespace ME3TweaksModManager
         }
 
         /// <summary>
+        /// Installs LMP after a reload
+        /// </summary>
+        internal void OnLMPLibraryUpdated(string modPath, bool updateGame)
+        {
+            void onModsReloaded(object sender, EventArgs e)
+            {
+                // Always remove this first
+                M3LoadedMods.ModsReloaded -= onModsReloaded;
+                if (!updateGame)
+                {
+                    return;
+                }
+
+                var fullPath = Path.GetFullPath(modPath).TrimEnd(Path.DirectorySeparatorChar);
+                var lmpMod = M3LoadedMods.Instance.AllLoadedMods.FirstOrDefault(x => Path.GetFullPath(x.ModPath).TrimEnd(Path.DirectorySeparatorChar).Equals(fullPath, StringComparison.OrdinalIgnoreCase));
+                if (lmpMod == null)
+                {
+                    M3Log.Error($@"{modPath} mod failed to load - update aborted");
+                    return;
+                }
+
+                var lmpTarget = GetCurrentTarget(MEGame.LMP);
+                MilanBaseInstallerPanel.BuildBaseMilan(this, lmpMod, updateDestination: lmpTarget != null && IsLMPOutdated(lmpTarget, lmpMod) ? lmpTarget.TargetPath : null);
+            }
+
+            M3LoadedMods.ModsReloaded += onModsReloaded;
+            M3LoadedMods.Instance.LoadMods(modPath, gamesToLoad: [MEGame.LMP]);
+        }
+
+        /// <summary>
         /// After LMP is imported, tells the user if it still needs installing/updating and offers to do it
         /// </summary>
         private void PromptForLMPInstallOrUpdate()
