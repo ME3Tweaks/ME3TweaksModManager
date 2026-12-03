@@ -42,6 +42,7 @@ namespace ME3TweaksModManager.modmanager.usercontrols
         private GameTargetWPF builtTarget;
         private readonly Mod milanMod;
 
+#if DEBUG
         /// <summary>
         /// Set when a Project Milan build is driving this install. It runs without asking anything and Project Milan generates the slash manifest.
         /// </summary>
@@ -49,6 +50,7 @@ namespace ME3TweaksModManager.modmanager.usercontrols
         private readonly string sessionDestination;
         private readonly string sessionLE3Target;
         private readonly bool sessionGeneratesSlash;
+#endif
 
         /// <summary>
         /// Existing LMP install to rebuild in place. User already agreed to the update so it starts on its own.
@@ -66,9 +68,8 @@ namespace ME3TweaksModManager.modmanager.usercontrols
         /// Prechecks and then opens the milan installer panel
         /// </summary>
         /// <param name="mw"></param>
-        /// <param name="session">Set when a Project Milan build is driving this; destination and le3Target can then override the defaults</param>
         /// <param name="updateDestination">Existing LMP install to update. Install starts automatically</param>
-        internal static void BuildBaseMilan(MainWindow mw, Mod milanMod, MilanBuildSession session = null, string destination = null, string le3Target = null, bool generateSlash = true, string updateDestination = null)
+        internal static void BuildBaseMilan(MainWindow mw, Mod milanMod, string updateDestination = null)
         {
             if (milanMod == null)
             {
@@ -77,26 +78,46 @@ namespace ME3TweaksModManager.modmanager.usercontrols
                 return;
             }
 
-            var mbip = new MilanBaseInstallerPanel(milanMod, session, destination, le3Target, generateSlash, updateDestination);
-            mbip.Close += (a, b) => { mw.ReleaseBusyControl(); };
-            // Don't let a startup notice block the build, keep it queued behind the installer
-            bool deferUpdateNotice = session != null && mw.BusyContentM3 is SingleItemPanel2 { Content: ModUpdateInformationPanel };
-            mw.ShowBusyControl(mbip, swapImmediately: deferUpdateNotice);
+            ShowPanel(mw, new MilanBaseInstallerPanel(milanMod, updateDestination), false);
         }
 
-        private MilanBaseInstallerPanel(Mod milanMod, MilanBuildSession session, string destination, string le3Target, bool generateSlash, string updateDestination)
+#if DEBUG
+        /// <summary>
+        /// Opens the installer for a Project Milan build, which drives it. destination and le3Target override the defaults if set
+        /// </summary>
+        internal static void BuildBaseMilanForSession(MainWindow mw, Mod milanMod, MilanBuildSession session, string destination, string le3Target, bool generateSlash)
+        {
+            // Don't let a startup notice block the build, keep it queued behind the installer
+            bool deferUpdateNotice = mw.BusyContentM3 is SingleItemPanel2 { Content: ModUpdateInformationPanel };
+            ShowPanel(mw, new MilanBaseInstallerPanel(milanMod, session, destination, le3Target, generateSlash), deferUpdateNotice);
+        }
+#endif
+
+        private static void ShowPanel(MainWindow mw, MilanBaseInstallerPanel mbip, bool swapImmediately)
+        {
+            mbip.Close += (a, b) => { mw.ReleaseBusyControl(); };
+            mw.ShowBusyControl(mbip, swapImmediately: swapImmediately);
+        }
+
+        private MilanBaseInstallerPanel(Mod milanMod, string updateDestination)
         {
             this.milanMod = milanMod;
             this.updateDestination = updateDestination;
-            this.session = session;
-            sessionGeneratesSlash = generateSlash;
-            sessionDestination = destination;
-            sessionLE3Target = le3Target;
             StatusText = $"Version {milanMod.ModVersionString}";
             // Should this be here? Or should we have this in OnPanelVisible so queued panels
             // don't get bound?
             LoadCommands();
         }
+
+#if DEBUG
+        private MilanBaseInstallerPanel(Mod milanMod, MilanBuildSession session, string destination, string le3Target, bool generateSlash) : this(milanMod, null)
+        {
+            this.session = session;
+            sessionGeneratesSlash = generateSlash;
+            sessionDestination = destination;
+            sessionLE3Target = le3Target;
+        }
+#endif
 
         private void LoadCommands()
         {
@@ -134,43 +155,60 @@ namespace ME3TweaksModManager.modmanager.usercontrols
 
         private void Install()
         {
-            // Project Milan pipelines rebuild the same dev install over and over, so don't ask.
-            if (session != null && !EnsureInstallDirectory(out var directoryError))
+#if DEBUG
+            // Project Milan pipelines rebuild the same dev install over and over, so don't ask
+            if (session != null)
             {
-                // Show error message on failure
-                session.Finished(false, directoryError);
-                OnClosing(DataEventArgs.Empty);
+                if (!EnsureInstallDirectory(out var directoryError))
+                {
+                    session.Finished(false, directoryError);
+                    OnClosing(DataEventArgs.Empty);
+                    return;
+                }
+                StartInstall();
                 return;
             }
-            if (session != null || PerformPrecheck())
+#endif
+            if (PerformPrecheck())
             {
-                // Initialize and begin installation.
-                var interop = new MBIInterop
-                {
-                    SetStatus = (status) =>
-                    {
-                        Dispatcher.Invoke(() => StatusText = status);
-                        session?.SetStatus(status);
-                    },
-                    InstallationFinished = installFinished,
-                    AddTarget = target => builtTarget = target,
-                    GenerateSlash = session != null && sessionGeneratesSlash ? session.GenerateSlash : null,
-                    UserInstall = session != null && !sessionGeneratesSlash,
-                    ConfirmSkipUnavailableLanguages = session == null ? ConfirmSkipUnavailableLanguages : null
-                };
-                userCancelledInstall = false;
-                var controller = new MilanBaseInstaller();
-                var sourceTarget = SelectedTarget;
-                var destination = InstallLocation;
-                builtTarget = null;
-                InstallController = controller;
-                SourceTargetSelector.IsEnabled = false;
-                ProfileImportPanel.IsEnabled = false;
-                Task.Run(() =>
-                {
-                    controller.CreateInstallation(milanMod, sourceTarget, destination, interop);
-                });
+                StartInstall();
             }
+        }
+
+        private void StartInstall()
+        {
+            var interop = new MBIInterop
+            {
+                SetStatus = status => Dispatcher.Invoke(() => StatusText = status),
+                InstallationFinished = installFinished,
+                AddTarget = target => builtTarget = target,
+                ConfirmSkipUnavailableLanguages = ConfirmSkipUnavailableLanguages
+            };
+#if DEBUG
+            if (session != null)
+            {
+                interop.SetStatus = status =>
+                {
+                    Dispatcher.Invoke(() => StatusText = status);
+                    session.SetStatus(status);
+                };
+                interop.GenerateSlash = sessionGeneratesSlash ? session.GenerateSlash : null;
+                interop.UserInstall = !sessionGeneratesSlash;
+                interop.ConfirmSkipUnavailableLanguages = null; // Nobody to ask
+            }
+#endif
+            userCancelledInstall = false;
+            var controller = new MilanBaseInstaller();
+            var sourceTarget = SelectedTarget;
+            var destination = InstallLocation;
+            builtTarget = null;
+            InstallController = controller;
+            SourceTargetSelector.IsEnabled = false;
+            ProfileImportPanel.IsEnabled = false;
+            Task.Run(() =>
+            {
+                controller.CreateInstallation(milanMod, sourceTarget, destination, interop);
+            });
         }
 
         /// <summary>
@@ -358,60 +396,81 @@ namespace ME3TweaksModManager.modmanager.usercontrols
         private void installFinished(bool success, string message)
         {
             InstallController = null;
-            session?.Finished(success, message);
             if (success)
             {
                 M3Log.Information("Milan base installation completed successfully.");
-                Dispatcher.Invoke(() =>
+#if DEBUG
+                bool sessionNotified = false;
+#endif
+                try
                 {
+                    Dispatcher.Invoke(() =>
+                    {
                         var owner = MainWindow.Instance;
-                    var me3Target = owner.GetME3TargetForProfileMigration();
-                    var migrate = MigrateMe3Profile;
-                    var lempSave = ImportLempProfile ? LempSavePath : null;
-                    var n7hq = ImportN7HqProfile;
-                    OnClosing(DataEventArgs.Empty);
-                    var refresh = owner.RefreshAfterLMPInstall(builtTarget, milanMod);
-                    // Don't tell Project Milan we're done until the target list is back, or its next build request sees no LE3 targets
-                    if (session != null)
+                        var me3Target = owner.GetME3TargetForProfileMigration();
+                        var migrate = MigrateMe3Profile;
+                        var lempSave = ImportLempProfile ? LempSavePath : null;
+                        var n7hq = ImportN7HqProfile;
+                        OnClosing(DataEventArgs.Empty);
+                        var refresh = owner.RefreshAfterLMPInstall(builtTarget, milanMod);
+#if DEBUG
+                        // Don't tell Project Milan we're done until the target list is back, or its next build request sees no LE3 targets
+                        if (session != null)
+                        {
+                            sessionNotified = true;
+                            refresh.ContinueWith(_ => session.Finished(true, message));
+                        }
+#endif
+                        if (lempSave != null)
+                        {
+                            LmpProfileImport.ImportLempSave(owner, lempSave);
+                        }
+                        else if (n7hq)
+                        {
+                            N7HqProfileImport.Import(owner);
+                        }
+                        else if (migrate && me3Target != null)
+                        {
+                            _ = Me3ProfileMigration.StartAsync(owner, me3Target);
+                        }
+                        else if (migrate)
+                        {
+                            M3L.ShowDialog(owner, $"{milanMod.ModName} was installed, but Mod Manager could not find an original ME3 installation for profile migration.", "ME3 target not found", MessageBoxButton.OK, MessageBoxImage.Error);
+                        }
+                    });
+                }
+                catch (Exception e)
+                {
+                    M3Log.Exception(e, @"Error finishing up after the Milan base installation:");
+#if DEBUG
+                    if (!sessionNotified)
                     {
-                        refresh.ContinueWith(_ => session.Finished(true, message));
+                        // Project Milan needs to know we finished
+                        session?.Finished(false, $"Installed, but Mod Manager hit an error finishing up: {e.Message}");
                     }
-                    if (lempSave != null)
-                    {
-                        LmpProfileImport.ImportLempSave(owner, lempSave);
-                    }
-                    else if (n7hq)
-                    {
-                        N7HqProfileImport.Import(owner);
-                    }
-                    else if (migrate && me3Target != null)
-                    {
-                        _ = Me3ProfileMigration.StartAsync(owner, me3Target);
-                    }
-                    else if (migrate)
-                    {
-                        M3L.ShowDialog(owner, $"{milanMod.ModName} was installed, but Mod Manager could not find an original ME3 installation for profile migration.", "ME3 target not found", MessageBoxButton.OK, MessageBoxImage.Error);
-                    }
-                });
+#endif
+                }
             }
             else
             {
+#if DEBUG
                 session?.Finished(false, message);
+#endif
                 M3Log.Error($"Milan base installation failed: {message}");
                 Dispatcher.Invoke(() =>
                 {
                     SourceTargetSelector.IsEnabled = true;
                     ProfileImportPanel.IsEnabled = true;
                     StatusText = userCancelledInstall ? "Installation cancelled" : "Installation failed";
+#if DEBUG
                     if (session != null)
                     {
                         OnClosing(DataEventArgs.Empty); // Project Milan shows the error
+                        return;
                     }
-                    else if (userCancelledInstall)
-                    {
-                        // Not a failure
-                    }
-                    else
+#endif
+                    // Backing out isn't a failure
+                    if (!userCancelledInstall)
                     {
                         M3L.ShowDialog(window, $"The installation failed with the following error:\n\n{message}", "Installation Failed", MessageBoxButton.OK, MessageBoxImage.Error);
                     }
@@ -464,7 +523,29 @@ namespace ME3TweaksModManager.modmanager.usercontrols
 
         private void Cancel()
         {
+            if (InstallController != null)
+            {
+                M3Log.Warning("Ignoring cancel on the Milan installer panel, installation is in progress");
+                return;
+            }
+            M3Log.Information("User cancelled the Milan installer panel");
+#if DEBUG
+            session?.Finished(false, "Cancelled in Mod Manager");
+#endif
             OnClosing(DataEventArgs.Empty);
+        }
+
+        private bool panelClosed;
+
+        protected override void OnClosing(DataEventArgs e)
+        {
+            // A second close would release whatever panel is showing now instead of this one
+            if (panelClosed)
+            {
+                return;
+            }
+            panelClosed = true;
+            base.OnClosing(e);
         }
 
         public override void HandleKeyPress(object sender, KeyEventArgs e)
@@ -472,9 +553,19 @@ namespace ME3TweaksModManager.modmanager.usercontrols
             // Escape can close this, if the installation is not in progress.
         }
 
+        private bool panelSetUp;
+
         public override void OnPanelVisible()
         {
             InitializeComponent();
+
+            // Loaded can fire again if the panel gets re-added; don't redo setup (and possibly abort) mid-install
+            if (panelSetUp)
+            {
+                M3Log.Warning("Milan installer panel was loaded again, not re-running setup");
+                return;
+            }
+            panelSetUp = true;
 
             ProfileImportPanel.Visibility = !File.Exists(LMPDirectory.LocalProfilePath)
                 ? Visibility.Visible : Visibility.Collapsed;
@@ -491,15 +582,16 @@ namespace ME3TweaksModManager.modmanager.usercontrols
             {
                 M3Log.Error($"Aborting LMP install: No suitable LE3 targets available and no backup");
                 const string noSourceMessage = "Unable to find an installation source for Legenary Edition Multiplayer. Legendary Edition Multiplayer requires a backup or a copy of Mass Effect 3 Legendary Edition that is not texture modded.";
+#if DEBUG
                 if (session != null)
                 {
                     // Project Milan is waiting on us, so it has to hear about this
                     session.Finished(false, noSourceMessage);
+                    OnClosing(DataEventArgs.Empty);
+                    return;
                 }
-                else
-                {
-                    M3L.ShowDialog(MainWindow.Instance, noSourceMessage, "Unable to install LMP", MessageBoxButton.OK, MessageBoxImage.Error);
-                }
+#endif
+                M3L.ShowDialog(MainWindow.Instance, noSourceMessage, "Unable to install LMP", MessageBoxButton.OK, MessageBoxImage.Error);
 
                 // Close panel
                 OnClosing(DataEventArgs.Empty);
@@ -517,6 +609,7 @@ namespace ME3TweaksModManager.modmanager.usercontrols
                 return;
             }
 
+#if DEBUG
             if (session != null)
             {
                 if (sessionLE3Target != null)
@@ -535,10 +628,12 @@ namespace ME3TweaksModManager.modmanager.usercontrols
                 }
                 else
                 {
+                    M3Log.Error($"Milan build install can't start: LE3 source '{SelectedTarget?.TargetPath}', destination '{InstallLocation}'");
                     session.Finished(false, "Mod Manager couldn't determine out which LE3 to build from or where to put the installation");
                     OnClosing(DataEventArgs.Empty);
                 }
             }
+#endif
         }
     }
 }
