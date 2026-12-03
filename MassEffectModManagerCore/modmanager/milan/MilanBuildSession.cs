@@ -146,7 +146,11 @@ namespace ME3TweaksModManager.modmanager.milan
             M3Log.Information($"Project Milan build requested a base installation of {mod.ModName} {mod.ModVersionString}" + (generateSlash ? "" : " (using its slash manifest)"));
             // The target list is empty while it's being repopulated, so wait for that to finish via this lock
             lock (MainWindow.targetRepopulationSyncObj) { }
-            App.Current.Dispatcher.Invoke(() => MilanBaseInstallerPanel.BuildBaseMilan(MainWindow.Instance, mod, this, (string)message["destination"], (string)message["le3Target"], generateSlash));
+#if DEBUG
+            App.Current.Dispatcher.Invoke(() => MilanBaseInstallerPanel.BuildBaseMilanForSession(MainWindow.Instance, mod, this, (string)message["destination"], (string)message["le3Target"], generateSlash));
+#else
+            Finished(false, @"Only development builds of Mod Manager can do Project Milan builds");
+#endif
         }
 
         /// <summary>
