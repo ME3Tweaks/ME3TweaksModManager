@@ -114,7 +114,10 @@ namespace ME3TweaksModManager.modmanager.milan.updater
         /// <summary>
         /// Hashes every payload up front so we don't have to hash stuff later
         /// </summary>
-        public void VerifyPayloads(CancellationToken token, Action<int, int> progress = null)
+        /// <param name="progress">
+        /// Called with the length of each payload once it's checked
+        /// </param>
+        public void VerifyPayloads(CancellationToken token, Action<long> progress = null)
         {
             var payloads = Manifest.Operations.SelectMany(o => new[] { o.Payload, o.Ranges }).Where(p => p != null).ToList();
             for (int i = 0; i < payloads.Count; i++)
@@ -125,7 +128,7 @@ namespace ME3TweaksModManager.modmanager.milan.updater
                 {
                     throw new Exception($@"Update bundle payload at 0x{payloads[i].Offset:X} is corrupt");
                 }
-                progress?.Invoke(i + 1, payloads.Count);
+                progress?.Invoke(payloads[i].Length);
             }
         }
     }

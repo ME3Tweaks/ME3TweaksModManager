@@ -26,6 +26,42 @@ namespace ME3TweaksModManager.modmanager.milan.updater
         public LMPUpdateManifest Manifest { get; init; }
         public int BundleIndex { get; init; }
         public long BundleSize { get; init; }
+
+        /// <summary>
+        /// Reads the manifest out of an update archive
+        /// </summary>
+        public static LMPUpdateArchiveInfo Read(SevenZipExtractor archive, ArchiveFileInfo manifestEntry, ArchiveFileInfo bundleEntry, string archivePath, Stream archiveStream)
+        {
+            using var ms = new MemoryStream();
+            archive.ExtractFile(manifestEntry.Index, ms);
+            var bytes = ms.ToArray();
+            var manifest = LMPUpdateManifest.Deserialize(bytes);
+            return new LMPUpdateArchiveInfo
+            {
+                ArchivePath = archivePath,
+                ArchiveStream = archiveStream,
+                ManifestBytes = bytes,
+                Manifest = manifest,
+                BundleIndex = bundleEntry.Index,
+                BundleSize = (long)bundleEntry.Size
+            };
+        }
+
+        /// <summary>
+        /// Opens an LMP update archive on disk
+        /// </summary>
+        public static LMPUpdateArchiveInfo Open(string archivePath)
+        {
+            using var archive = new SevenZipExtractor(archivePath);
+            var files = archive.ArchiveFileData.Where(x => !x.IsDirectory).ToList();
+            var manifest = files.FirstOrDefault(x => Path.GetExtension(x.FileName).Equals(LMPUpdateFormat.ManifestExtension, StringComparison.OrdinalIgnoreCase));
+            var bundle = files.FirstOrDefault(x => Path.GetExtension(x.FileName).Equals(LMPUpdateFormat.BundleExtension, StringComparison.OrdinalIgnoreCase));
+            if (manifest == null || bundle == null)
+            {
+                throw new Exception(@"Downloaded file is not an LMP update");
+            }
+            return Read(archive, manifest, bundle, archivePath, null);
+        }
     }
 
     /// <summary>
@@ -80,9 +116,11 @@ namespace ME3TweaksModManager.modmanager.milan.updater
         public Mod Target { get; }
 
         /// <summary>
-        /// Step, done, total. Total of 0 means indeterminate
+        /// Current step and overall progress
         /// </summary>
-        public Action<ELMPUpdateStep, long, long> Progress { get; init; }
+        public Action<ELMPUpdateStep, double> Progress { get; init; }
+
+        private ProgressTracker progress;
 
         /// <summary>
         /// Debug builds ask before replacing. Return false to skip
@@ -114,11 +152,122 @@ namespace ME3TweaksModManager.modmanager.milan.updater
         /// <summary>
         /// Disk space the update needs on the library drive. This includes the whole new version plus the extracted bundle
         /// </summary>
-        public static long RequiredSpace(LMPUpdateArchiveInfo update) => update.Manifest.FinalFiles.Sum(x => x.Size) + update.BundleSize + 100 * 1024 * 1024;
+        public static long RequiredSpace(LMPUpdateArchiveInfo update) => RequiredSpace(update.Manifest.FinalFiles.Sum(x => x.Size), update.BundleSize);
+
+        /// <summary>
+        /// Disk space for a new version of the given size plus its extracted bundle
+        /// </summary>
+        public static long RequiredSpace(long finalSize, long bundleSize) => finalSize + bundleSize + 100 * 1024 * 1024;
+
+        #region Progress weights
+        // Weights for attempting to make a useful progress bar
+        // Oh the MEMories
+        private const double HashCost = 1;
+        private const double ExtractCost = 5;
+        private const double CopyCost = 1.5;
+        private const double WriteCost = 1;
+        private const double RawDeltaCost = 4;
+        private const double PackageDeltaCost = 14;
+        private const double TfcBuildCost = 1.5;
+
+        /// <summary>
+        /// Super fast steps get a share but practically nothing
+        /// </summary>
+        private const double QuickStepShare = 0.005;
+
+        private static long Cost(long bytes, double perByte) => (long)(bytes * perByte);
+
+        private long OperationCost(LMPUpdateOperation op, Dictionary<string, LMPUpdateFileEntry> finalFiles)
+        {
+            var size = finalFiles.TryGetValue(op.Path, out var f) ? f.Size : 0;
+            return Cost(size, op.Op switch
+            {
+                LMPUpdateOps.Write => WriteCost,
+                LMPUpdateOps.Copy => CopyCost,
+                LMPUpdateOps.RawDelta => RawDeltaCost,
+                LMPUpdateOps.PackageDelta => PackageDeltaCost,
+                LMPUpdateOps.TfcBuild => TfcBuildCost,
+                _ => WriteCost
+            });
+        }
+
+        /// <summary>
+        /// Algorithm for weighting each step
+        /// </summary>
+        private long[] EstimateStepCosts()
+        {
+            var sourceFiles = SourceFilesByPath();
+            var finalFiles = FinalFilesByPath();
+            var costs = new long[Enum.GetValues<ELMPUpdateStep>().Length];
+            var payloadBytes = Manifest.Operations.Sum(o => (o.Payload?.Length ?? 0) + (o.Ranges?.Length ?? 0));
+            costs[(int)ELMPUpdateStep.Extract] = Cost(Update.BundleSize, ExtractCost) + Cost(payloadBytes, HashCost);
+            costs[(int)ELMPUpdateStep.CheckSource] = NeededSourcePaths().Sum(p => Cost(sourceFiles.TryGetValue(p, out var f) ? f.Size : 0, HashCost));
+            costs[(int)ELMPUpdateStep.Build] = UnchangedFiles().Sum(f => Cost(f.Size, CopyCost)) + Manifest.Operations.Sum(o => OperationCost(o, finalFiles));
+            var quick = (long)(costs.Sum() * QuickStepShare);
+            costs[(int)ELMPUpdateStep.CheckCanLoad] = quick;
+            costs[(int)ELMPUpdateStep.Replace] = quick;
+            return costs;
+        }
+
+        /// <summary>
+        /// Adds up work done in each step and reports it as one overall fraction
+        /// </summary>
+        private sealed class ProgressTracker(Action<ELMPUpdateStep, double> report, long[] stepCosts)
+        {
+            private readonly long totalCost = Math.Max(1, stepCosts.Sum());
+            private readonly long[] doneCosts = new long[stepCosts.Length];
+
+            public void Set(ELMPUpdateStep step, long done)
+            {
+                Interlocked.Exchange(ref doneCosts[(int)step], done);
+                Report(step, done);
+            }
+
+            public void Add(ELMPUpdateStep step, long cost) => Report(step, Interlocked.Add(ref doneCosts[(int)step], cost));
+
+            public void Finish() => report?.Invoke(ELMPUpdateStep.Replace, 1);
+
+            private void Report(ELMPUpdateStep step, long done)
+            {
+                if (report == null)
+                {
+                    return;
+                }
+                long before = 0;
+                for (int i = 0; i < (int)step; i++)
+                {
+                    before += stepCosts[i];
+                }
+
+                report(step, Math.Clamp((before + Math.Min(done, stepCosts[(int)step])) / (double)totalCost, 0, 1));
+            }
+        }
+        #endregion
+
+        private Dictionary<string, LMPUpdateFileEntry> SourceFilesByPath() => Manifest.SourceFiles.ToDictionary(f => f.Path, StringComparer.OrdinalIgnoreCase);
+        private Dictionary<string, LMPUpdateFileEntry> FinalFilesByPath() => Manifest.FinalFiles.ToDictionary(f => f.Path, StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Gets list of files that haven't changed between versions
+        /// </summary>
+        private List<LMPUpdateFileEntry> UnchangedFiles()
+        {
+            var produced = Manifest.Operations.Select(o => o.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return Manifest.FinalFiles.Where(f => !produced.Contains(f.Path)).ToList();
+        }
+
+        /// <summary>
+        /// Old files the update reads or keeps
+        /// </summary>
+        private List<string> NeededSourcePaths() => Manifest.Operations.SelectMany(o => o.Sources ?? (o.Source != null ? [o.Source] : []))
+            .Concat(UnchangedFiles().Select(f => f.Path))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
         public ELMPUpdateResult Run(CancellationToken token)
         {
             var keepStaging = false;
+            progress = new ProgressTracker(Progress, EstimateStepCosts());
             try
             {
                 PrepareWorkRoot();
@@ -163,7 +312,8 @@ namespace ME3TweaksModManager.modmanager.milan.updater
         private LMPUpdateBundleReader ExtractBundle(CancellationToken token)
         {
             M3Log.Information($@"Extracting LMP update bundle to {BundlePath}");
-            Progress?.Invoke(ELMPUpdateStep.Extract, 0, 100);
+            progress.Set(ELMPUpdateStep.Extract, 0);
+            var extractCost = Cost(Update.BundleSize, ExtractCost);
             SevenZipExtractor archive;
             if (Update.ArchiveStream != null)
             {
@@ -177,7 +327,7 @@ namespace ME3TweaksModManager.modmanager.milan.updater
 
             try
             {
-                archive.Extracting += (_, e) => Progress?.Invoke(ELMPUpdateStep.Extract, e.PercentDone, 100);
+                archive.Extracting += (_, e) => progress.Set(ELMPUpdateStep.Extract, extractCost * e.PercentDone / 100);
                 using var fs = new FileStream(BundlePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, (int)FileSize.MebiByte * 2);
                 archive.ExtractFile(Update.BundleIndex, fs);
             }
@@ -195,7 +345,8 @@ namespace ME3TweaksModManager.modmanager.milan.updater
             token.ThrowIfCancellationRequested();
 
             var reader = new LMPUpdateBundleReader(BundlePath, Update.ManifestBytes, Manifest);
-            reader.VerifyPayloads(token, (done, total) => Progress?.Invoke(ELMPUpdateStep.Extract, done, total));
+            progress.Set(ELMPUpdateStep.Extract, extractCost);
+            reader.VerifyPayloads(token, length => progress.Add(ELMPUpdateStep.Extract, Cost(length, HashCost)));
             return reader;
         }
 
@@ -204,10 +355,8 @@ namespace ME3TweaksModManager.modmanager.milan.updater
         /// </summary>
         private bool CheckSources(CancellationToken token)
         {
-            var sourceFiles = Manifest.SourceFiles.ToDictionary(f => f.Path, StringComparer.OrdinalIgnoreCase);
-            var produced = Manifest.Operations.Select(o => o.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var unchanged = Manifest.FinalFiles.Where(f => !produced.Contains(f.Path)).ToList();
-            foreach (var f in unchanged)
+            var sourceFiles = SourceFilesByPath();
+            foreach (var f in UnchangedFiles())
             {
                 if (!sourceFiles.TryGetValue(f.Path, out var src) || src.Hash != f.Hash)
                 {
@@ -215,14 +364,10 @@ namespace ME3TweaksModManager.modmanager.milan.updater
                 }
             }
 
-            var needed = Manifest.Operations.SelectMany(o => o.Sources ?? (o.Source != null ? [o.Source] : []))
-                .Concat(unchanged.Select(f => f.Path))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
+            var needed = NeededSourcePaths();
             M3Log.Information($@"Checking {needed.Count} files in {OldRoot} against LMP {Manifest.FromVersion}");
+            progress.Set(ELMPUpdateStep.CheckSource, 0);
             var bad = new ConcurrentBag<string>();
-            long done = 0;
             Parallel.ForEach(needed, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = token }, path =>
             {
                 var full = LMPUpdatePaths.Resolve(OldRoot, path);
@@ -230,7 +375,7 @@ namespace ME3TweaksModManager.modmanager.milan.updater
                 {
                     bad.Add(path);
                 }
-                Progress?.Invoke(ELMPUpdateStep.CheckSource, Interlocked.Increment(ref done), needed.Count);
+                progress.Add(ELMPUpdateStep.CheckSource, Cost(expected?.Size ?? 0, HashCost));
             });
 
             if (!bad.IsEmpty)
@@ -249,22 +394,19 @@ namespace ME3TweaksModManager.modmanager.milan.updater
         private void BuildStaging(LMPUpdateBundleReader reader, CancellationToken token)
         {
             M3Log.Information($@"Building LMP {Manifest.ToVersion} in {StagingPath}");
-            var finalFiles = Manifest.FinalFiles.ToDictionary(f => f.Path, StringComparer.OrdinalIgnoreCase);
-            var produced = Manifest.Operations.Select(o => o.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var unchanged = Manifest.FinalFiles.Where(f => !produced.Contains(f.Path)).ToList();
-            long total = Manifest.FinalFiles.Count;
-            long done = 0;
+            var finalFiles = FinalFilesByPath();
+            progress.Set(ELMPUpdateStep.Build, 0);
 
             Directory.CreateDirectory(StagingPath);
             foreach (var dir in Manifest.Directories)
             {
                 Directory.CreateDirectory(LMPUpdatePaths.Resolve(StagingPath, dir));
             }
-            foreach (var f in unchanged)
+            foreach (var f in UnchangedFiles())
             {
                 token.ThrowIfCancellationRequested();
                 File.Copy(LMPUpdatePaths.Resolve(OldRoot, f.Path), LMPUpdatePaths.Resolve(StagingPath, f.Path));
-                Progress?.Invoke(ELMPUpdateStep.Build, ++done, total);
+                progress.Add(ELMPUpdateStep.Build, Cost(f.Size, CopyCost));
             }
 
             var failures = new ConcurrentBag<string>();
@@ -291,7 +433,7 @@ namespace ME3TweaksModManager.modmanager.milan.updater
                 {
                     failures.Add($@"{op.Path}: {e.Message} ({op.Op})");
                 }
-                Progress?.Invoke(ELMPUpdateStep.Build, Interlocked.Increment(ref done), total);
+                progress.Add(ELMPUpdateStep.Build, OperationCost(op, finalFiles));
             });
 
             if (!failures.IsEmpty)
@@ -377,7 +519,7 @@ namespace ME3TweaksModManager.modmanager.milan.updater
         /// </summary>
         private void CheckModCanLoad()
         {
-            Progress?.Invoke(ELMPUpdateStep.CheckCanLoad, 0, 0);
+            progress.Set(ELMPUpdateStep.CheckCanLoad, 0);
             var built = new Mod(Path.Combine(StagingPath, @"moddesc.ini"), MEGame.LMP);
             if (!built.ValidMod)
             {
@@ -392,7 +534,7 @@ namespace ME3TweaksModManager.modmanager.milan.updater
         private void Replace()
         {
             IsReplacing = true;
-            Progress?.Invoke(ELMPUpdateStep.Replace, 0, 0);
+            progress.Set(ELMPUpdateStep.Replace, 0);
             var backup = StagingPath + @".old";
             M3Log.Information($@"Replacing {OldRoot} with {StagingPath}");
 
@@ -419,6 +561,7 @@ namespace ME3TweaksModManager.modmanager.milan.updater
                 throw;
             }
             originalIsInWorkRoot = false;
+            progress.Finish();
             M3Log.Information($@"Update complete! Library copy is now LMP {Manifest.ToVersion}");
         }
 
