@@ -1183,6 +1183,11 @@
                             Header="Import N7HQ profile"
                             Command="{Binding ImportN7HqProfileCommand}"
                             ToolTip="Migrates your profile via N7HQ (any platform). Does not include customization data" />
+                        <Separator />
+                        <MenuItem
+                            Header="Repair LMP challenge data..."
+                            Command="{Binding RepairLmpChallengesCommand}"
+                            ToolTip="Restores challenge progress and points from an earlier profile import or backup. Nothing else in the profile is changed" />
                     </MenuItem>
                     <MenuItem
                         Header="{DynamicResource string_Additionalmoddingtools}"

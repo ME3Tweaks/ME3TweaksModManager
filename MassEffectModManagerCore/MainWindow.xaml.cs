@@ -786,6 +786,7 @@ namespace ME3TweaksModManager
         public ICommand ImportN7HqProfileCommand { get; set; }
         public ICommand ImportLempProfileCommand { get; set; }
         public ICommand MigrateMe3ProfileCommand { get; set; }
+        public ICommand RepairLmpChallengesCommand { get; set; }
 
 
         /// <summary>
@@ -857,6 +858,7 @@ namespace ME3TweaksModManager
             ImportN7HqProfileCommand = new GenericCommand(() => modmanager.helpers.n7hq.N7HqProfileImport.Import(this), () => HasLMPTarget);
             ImportLempProfileCommand = new GenericCommand(() => LmpProfileImport.PromptAndImportLempSave(this), () => HasLMPTarget);
             MigrateMe3ProfileCommand = new GenericCommand(MigrateMe3ProfileToLMP, () => HasLMPTarget && GetME3TargetForProfileMigration() != null);
+            RepairLmpChallengesCommand = new GenericCommand(() => LmpChallengeRepair.PromptAndRepair(this), () => HasLMPTarget);
             LoadNexusCommands();
             LoadHeadmorphCommands();
             LoadMergeCommands();

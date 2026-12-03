@@ -42,6 +42,16 @@ namespace ME3TweaksModManager
 
                         if (target.Game == MEGame.LMP)
                         {
+                            // Catch profiles an earlier LMP release wiped the challenges from
+                            try
+                            {
+                                LmpChallengeRepair.OfferRepairAtLaunch(this);
+                            }
+                            catch (Exception e)
+                            {
+                                M3Log.Exception(e, @"Failed to check MP_Profile challenge data:");
+                            }
+
                             // Milan promo packs can only be unlocked from outside the game
                             try
                             {
