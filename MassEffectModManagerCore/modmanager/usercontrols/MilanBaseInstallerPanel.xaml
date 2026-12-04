@@ -23,7 +23,7 @@
         </DockPanel>
         <StackPanel>
             <TextBlock 
-                Text="Installing Legendary Edition Multiplayer will create a separate game installation specifically for multiplayer, known as LMP. You can launch it from the game launcher or from Mod Manager. Installation requires a game backup or an unmodified copy of Mass Effect 3 Legendary Edition." 
+                Text="Installing Legendary Edition Multiplayer will create a separate game installation specifically for multiplayer, known as LMP. You can launch it from the game launcher or from Mod Manager. Installation of LMP uses your LE3 game backup and/or unmodified files from Mass Effect 3 Legendary Edition." 
                 TextWrapping="Wrap"
                 Margin="0,0,0,10"/>
             <DockPanel>
