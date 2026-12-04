@@ -64,7 +64,11 @@ namespace ME3TweaksModManager.modmanager.usercontrols
             modsWithUpdates.ForEach(x =>
             {
                 x.ApplyUpdateCommand = new RelayCommand(ApplyUpdateToMod, CanApplyUpdateToMod);
-                if (x.mod.ModModMakerID > 0 && BackupService.GetGameBackupPath(x.mod.Game) == null)
+                if (x is LMPModUpdateInfo)
+                {
+                    // Set by SetLocalizedInfo
+                }
+                else if (x.mod.ModModMakerID > 0 && BackupService.GetGameBackupPath(x.mod.Game) == null)
                 {
                     x.DownloadButtonText = M3L.GetString(M3L.string_requiresBackup);
                 }
@@ -137,7 +141,12 @@ namespace ME3TweaksModManager.modmanager.usercontrols
 
         private async void ApplyUpdateToMod(object obj)
         {
-            if (obj is M3OnlineContent.ModMakerModUpdateInfo mui)
+            // Subclass of ModUpdateInfo, has to go first
+            if (obj is LMPModUpdateInfo lui)
+            {
+                ApplyLMPUpdate(lui);
+            }
+            else if (obj is M3OnlineContent.ModMakerModUpdateInfo mui)
             {
                 UpdateModMakerMod(mui, null);
             }
@@ -167,6 +176,33 @@ namespace ME3TweaksModManager.modmanager.usercontrols
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// LMP deltas are downloaded and applied by the Milan update panel Anything else needs the full release
+        /// </summary>
+        private void ApplyLMPUpdate(LMPModUpdateInfo lui)
+        {
+            if (!lui.CanApplyDelta)
+            {
+                var url = lui.OnlineManifest?.FullReleaseUrl;
+                if (!string.IsNullOrWhiteSpace(url))
+                {
+                    M3Utilities.OpenWebpage(url);
+                }
+                return;
+            }
+
+            // We come back to this panel after, drop the entry if the version changed
+            RefreshContentsOnDisplay();
+            MilanUpdatePanel.ShowOnlineUpdate(mainwindow, lui, updated =>
+            {
+                if (updated)
+                {
+                    lui.MarkUpdated();
+                    TriggerPropertyChangedFor(nameof(ShowClearCompletedButton));
+                }
+            });
         }
 
         private async Task<bool> AttemptQueueNexusModDownload(M3OnlineContent.NexusModUpdateInfo nmui)
@@ -393,6 +429,11 @@ namespace ME3TweaksModManager.modmanager.usercontrols
         }
 
 
+        private void Hyperlink_RequestNavigate(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
+        {
+            M3Utilities.OpenWebpage(e.Uri.AbsoluteUri);
+        }
+
         public ICommand CloseCommand { get; set; }
 
         private bool TaskNotRunning()
@@ -461,7 +502,7 @@ namespace ME3TweaksModManager.modmanager.usercontrols
         /// </summary>
 
         // 03/21/2025 - Show all download button if we are in beta mode.
-        public bool ShowDownloadAllButton => UpdatableMods.Any(x => x.CanUpdate && (x.mod.ModClassicUpdateCode > 0 || x.mod.ModModMakerID > 0 || NexusModsUtilities.UserInfo?.IsPremium == true && UseInAppUpdater));
+        public bool ShowDownloadAllButton => UpdatableMods.Any(x => x.CanUpdate && x is not LMPModUpdateInfo && (x.mod.ModClassicUpdateCode > 0 || x.mod.ModModMakerID > 0 || NexusModsUtilities.UserInfo?.IsPremium == true && UseInAppUpdater));
 
         /// <summary>
         /// If the clear completed button should be shown at all to the user
@@ -471,7 +512,8 @@ namespace ME3TweaksModManager.modmanager.usercontrols
         private void DownloadAll()
         {
             TriggerPropertyChangedFor(nameof(ShowClearCompletedButton));
-            var updates = UpdatableMods.Where(x => x.CanUpdate && (x.mod.ModClassicUpdateCode > 0 || x.mod.ModModMakerID > 0 || x.mod.NexusModID != 0)).ToList();
+            // LMP is updated on its own through the Milan update panel
+            var updates = UpdatableMods.Where(x => x.CanUpdate && x is not LMPModUpdateInfo && (x.mod.ModClassicUpdateCode > 0 || x.mod.ModModMakerID > 0 || x.mod.NexusModID != 0)).ToList();
             OperationInProgress = true;
             CommandManager.InvalidateRequerySuggested();
 

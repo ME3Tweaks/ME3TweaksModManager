@@ -387,6 +387,103 @@
                         </Trigger>
                     </DataTemplate.Triggers>
                 </DataTemplate>
+                <DataTemplate
+                    DataType="{x:Type services:M3OnlineContent+LMPModUpdateInfo}">
+                    <Grid
+                        Opacity="{Binding CanUpdate, Converter={StaticResource BoolToDimmedOpacityConverter}}"
+                        Margin="0,5,5,5"
+                        HorizontalAlignment="Stretch">
+                        <Grid.RowDefinitions>
+                            <RowDefinition
+                                Height="Auto" />
+                            <RowDefinition
+                                Height="Auto" />
+                            <RowDefinition
+                                Height="Auto" />
+                            <RowDefinition
+                                Height="Auto" />
+                            <RowDefinition
+                                Height="Auto" />
+                            <RowDefinition
+                                Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition
+                                Width="*" />
+                            <ColumnDefinition
+                                Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Separator
+                            Name="ItemSeparatorLMP"
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            Grid.ColumnSpan="2" />
+                        <TextBlock
+                            Grid.Row="1"
+                            Grid.Column="0"
+                            Text="{Binding mod.ModName}"
+                            FontWeight="Bold" />
+                        <TextBlock
+                            Grid.Row="2"
+                            Grid.Column="0"
+                            Text="{Binding LocalizedLocalVersionString}" />
+                        <TextBlock
+                            Grid.Row="3"
+                            Grid.Column="0"
+                            Text="{Binding LocalizedServerVersionString}" />
+                        <StackPanel
+                            Grid.Column="1"
+                            Grid.Row="1"
+                            Grid.RowSpan="3"
+                            VerticalAlignment="Center">
+                            <Button
+                                Command="{Binding ApplyUpdateCommand}"
+                                CommandParameter="{Binding}"
+                                Content="{Binding DownloadButtonText}"
+                                HorizontalAlignment="Right"
+                                Padding="4" />
+                            <TextBlock
+                                Text="{Binding UIStatusString}"
+                                TextAlignment="Center"
+                                FontSize="10"
+                                Foreground="{DynamicResource {x:Static adonisUi:Brushes.DisabledForegroundBrush}}" />
+                            <TextBlock
+                                Text="{Binding DownloadSizeText}"
+                                TextAlignment="Center"
+                                FontSize="10"
+                                Visibility="{Binding DownloadSizeText, Converter={StaticResource NullVisibilityConverter}}"
+                                Foreground="{DynamicResource {x:Static adonisUi:Brushes.DisabledForegroundBrush}}" />
+                        </StackPanel>
+                        <usercontrols:TextShorteningToggle
+                            Text="{Binding changelog}"
+                            Grid.Row="4"
+                            Grid.Column="0"
+                            Grid.ColumnSpan="2"
+                            CollapsedMaxHeight="80" />
+                        <TextBlock
+                            Grid.Row="5"
+                            Grid.Column="0"
+                            Grid.ColumnSpan="2"
+                            Visibility="{Binding HasChangelogUrl, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <Hyperlink
+                                NavigateUri="{Binding ChangelogUrl}"
+                                RequestNavigate="Hyperlink_RequestNavigate">
+                                <Run
+                                    Text="{DynamicResource string_viewChangelog}" />
+                            </Hyperlink>
+                        </TextBlock>
+                    </Grid>
+                    <DataTemplate.Triggers>
+                        <Trigger
+                            Property="ItemsControl.AlternationIndex"
+                            Value="0">
+                            <Setter
+                                Property="Visibility"
+                                TargetName="ItemSeparatorLMP"
+                                Value="Collapsed" />
+                        </Trigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
             </ItemsControl.Resources>
             <ItemsControl.Template>
                 <ControlTemplate>
