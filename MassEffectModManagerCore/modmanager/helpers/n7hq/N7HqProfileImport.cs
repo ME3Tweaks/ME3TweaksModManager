@@ -73,7 +73,7 @@ namespace ME3TweaksModManager.modmanager.helpers.n7hq
         /// </summary>
         private static string Archive(N7HqScrape scrape, string scrapeJson)
         {
-            var cacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"ME3TweaksModManager", @"ME3ProfileImports");
+            var cacheDir = LmpProfileImport.ImportCacheFolder;
             Directory.CreateDirectory(cacheDir);
             var safeName = string.Concat((scrape.Name ?? @"profile").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
             var path = Path.Combine(cacheDir, $@"N7HQ_{safeName}_{scrape.Platform}_{DateTime.UtcNow:yyyyMMddTHHmmssfffZ}.zip");

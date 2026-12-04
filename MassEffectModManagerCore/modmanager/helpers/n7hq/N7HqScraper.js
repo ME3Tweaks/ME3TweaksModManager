@@ -3,7 +3,10 @@
 (function () {
     'use strict';
 
-    const pages = ['overview', 'characters', 'inventory', 'challenges'];
+    const pages = ['overview', 'characters', 'inventory', 'challenges', 'achievements'];
+
+    // Not needed for the conversion, so a failure here doesn't stop the import
+    const optionalPages = ['achievements'];
 
     // Progress only. The result comes back from the caller
     function post(msg) {
@@ -51,8 +54,37 @@
             // The active challenge banner
             bannerText: text(doc.querySelector('.charactername span')),
             bannerEmblem: emblemKey((doc.querySelector('.characterinfo img[src*="/emblems/"]') || {}).getAttribute?.('src')),
-            lastUpdated: text(doc.querySelector('.lastupdate span'))
+            lastUpdated: text(doc.querySelector('.lastupdate span')),
+            recentCompletions: readRecentCompletions(doc)
         };
+    }
+
+    // "Recent Challenge Completions" has dates. "Upcoming Challenge Completions" uses the same markup with percentages
+    function readRecentCompletions(doc) {
+        const block = Array.from(doc.querySelectorAll('.innermainblock'))
+            .find(b => /^recent challenge completions/i.test(text(b.querySelector('h2'))));
+        if (!block) {
+            return [];
+        }
+        return Array.from(block.querySelectorAll('.pastchallenge')).map(el => ({
+            title: text(el.querySelector('p')),
+            date: text(el.querySelector('span')),
+            // Gold is a challenge group, silver a single challenge
+            group: /challenge_gold/.test((el.querySelector('img') || {}).getAttribute?.('src') || '')
+        }));
+    }
+
+    // "/assets/images/icons/achievements/01_driven_64x64-M0VR8Ir.png" -> "01_driven", the game's GUI_Achievement_Images icon
+    function readAchievements(doc) {
+        return Array.from(doc.querySelectorAll('.achievement')).map(el => {
+            const m = /\/icons\/achievements\/(.+?)_64x64-[A-Za-z0-9_-]{7}\.png/.exec((el.querySelector('img') || {}).getAttribute?.('src') || '');
+            return {
+                title: text(el.querySelector('p')),
+                description: text(el.querySelector('span')),
+                icon: m ? m[1] : null,
+                unlocked: !el.classList.contains('locked')
+            };
+        });
     }
 
     function readInventory(doc) {
@@ -232,8 +264,17 @@
             const page = pages[i];
             post({ type: 'progress', text: `Reading ${page} (${i + 1}/${pages.length})` });
             const url = `/en/home/${page}?name=${encodeURIComponent(name)}&platform=${encodeURIComponent(platform)}`;
-            html[page] = await getPage(url);
-            docs[page] = parser.parseFromString(html[page], 'text/html');
+            let pageHtml;
+            try {
+                pageHtml = await getPage(url);
+            } catch (e) {
+                if (!optionalPages.includes(page)) {
+                    throw e;
+                }
+                continue;
+            }
+            html[page] = pageHtml;
+            docs[page] = parser.parseFromString(pageHtml, 'text/html');
         }
 
         const characters = readCharacters(docs.characters);
@@ -249,6 +290,8 @@
             inventory: readInventory(docs.inventory),
             challenges: readChallenges(docs.challenges),
             pastChallenges: readPastChallenges(docs.challenges),
+            // Single-player achievements. Archived only, maybe will use in future
+            achievements: docs.achievements ? readAchievements(docs.achievements) : [],
             pages: html
         };
     };

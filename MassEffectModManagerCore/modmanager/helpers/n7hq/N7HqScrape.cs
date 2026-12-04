@@ -23,6 +23,11 @@ namespace ME3TweaksModManager.modmanager.helpers.n7hq
         public List<N7HqPastChallenge> PastChallenges { get; set; } = new();
 
         /// <summary>
+        /// Single-player achievements. Archived, not converted: LMP doesn't use them. Older scrapes don't have these
+        /// </summary>
+        public List<N7HqAchievement> Achievements { get; set; } = new();
+
+        /// <summary>
         /// Raw page HTML, keyed by page name. Archived, not converted
         /// </summary>
         public Dictionary<string, string> Pages { get; set; }
@@ -44,6 +49,35 @@ namespace ME3TweaksModManager.modmanager.helpers.n7hq
         public string BannerText { get; set; }
         public string BannerEmblem { get; set; }
         public string LastUpdated { get; set; }
+
+        /// <summary>
+        /// The overview's Recent Challenge Completions, newest first. Older scrapes don't have these
+        /// </summary>
+        public List<N7HqRecentCompletion> RecentCompletions { get; set; } = new();
+    }
+
+    public class N7HqRecentCompletion
+    {
+        public string Title { get; set; }
+        /// <summary>
+        /// GMT, e.g. Nov 11, 2023 07:13
+        /// </summary>
+        public string Date { get; set; }
+        /// <summary>
+        /// A challenge group (gold icon) rather than a single challenge
+        /// </summary>
+        public bool Group { get; set; }
+    }
+
+    public class N7HqAchievement
+    {
+        public string Title { get; set; }
+        public string Description { get; set; }
+        /// <summary>
+        /// The game's GUI_Achievement_Images icon, e.g. 01_driven
+        /// </summary>
+        public string Icon { get; set; }
+        public bool Unlocked { get; set; }
     }
 
     public class N7HqClass
@@ -127,6 +161,9 @@ namespace ME3TweaksModManager.modmanager.helpers.n7hq
     public class N7HqPastChallenge
     {
         public string Title { get; set; }
+        /// <summary>
+        /// The day the operation started, e.g. Oct 19, 2012
+        /// </summary>
         public string Date { get; set; }
         public bool Complete { get; set; }
     }

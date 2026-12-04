@@ -55,7 +55,14 @@ namespace ME3TweaksModManager.modmanager.helpers.n7hq
             ["Operation Impact"] = 731,
         };
 
-        private static readonly Regex CountLine = new(@"^(?<name>.*?)(?:\s+(?<tier>IV|III|II|I))?\s+-\s+(?<count>\d+)$", RegexOptions.Compiled);
+        // GetCompletionTimes splits the times into 3 strings of 250, with no version
+        private const int CompletionTimeStrings = 3;
+        private const int CompletionTimesPerString = 250;
+
+        // N7HQ shows GMT: "Nov 11, 2023 07:13" for completions, "Oct 19, 2012" for operations
+        private static readonly string[] DateFormats = { "MMM d, yyyy HH:mm", "MMM d, yyyy" };
+
+        private static readonly Regex CountLine =new(@"^(?<name>.*?)(?:\s+(?<tier>IV|III|II|I))?\s+-\s+(?<count>\d+)$", RegexOptions.Compiled);
 
         public class Result
         {
@@ -316,7 +323,12 @@ namespace ME3TweaksModManager.modmanager.helpers.n7hq
             var completion = new int[table.MaxIndex + 1];
             var progress = new int[table.MaxProgressIndex + 1];
             var rewardLevels = new int[table.MaxRewardId + 1];
+            var times = new int[CompletionTimeStrings * CompletionTimesPerString];
             currentReward = 0;
+
+            // What's been completed, by N7HQ title, so the overview's recent completions can be dated
+            var completedGroups = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+            var completedChallenges = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var group in scrape.Challenges)
             {
@@ -328,6 +340,10 @@ namespace ME3TweaksModManager.modmanager.helpers.n7hq
 
                 Set(completion, group.Id, group.TimesCompleted);
                 SetMax(progress, groupData.Progress, group.Progress?[0]);
+                if (group.Complete || group.TimesCompleted > 0)
+                {
+                    AddTitle(completedGroups, group.Title, group.Id);
+                }
                 if (groupData.Reward is { } reward)
                 {
                     // A completed group's banner is unlocked even if the group has since reset
@@ -382,11 +398,33 @@ namespace ME3TweaksModManager.modmanager.helpers.n7hq
                 {
                     continue;
                 }
+                // Only the operation's start date is shown. Close enough, it was completed that weekend
+                var operationTime = ParseTime(operation.Date);
                 Set(completion, groupIndex, Math.Max(1, completion[groupIndex]));
+                SetMax(times, groupIndex, operationTime);
                 foreach (var child in groupData.Children)
                 {
                     Set(completion, child.Index, Math.Max(1, completion[child.Index]));
+                    SetMax(times, child.Index, operationTime);
                 }
+            }
+
+            // Exact times, so these win over operation dates. A repeat completion keeps the newest
+            var recentTimes = new Dictionary<int, int>();
+            foreach (var recent in scrape.Overview.RecentCompletions ?? new List<N7HqRecentCompletion>())
+            {
+                // Titles like Promotions repeat across tiers and groups, so skip anything that isn't unique
+                if (ParseTime(recent.Date) is not { } time
+                    || !(recent.Group ? completedGroups : completedChallenges).TryGetValue(recent.Title?.Trim() ?? "", out var indices)
+                    || indices.Count != 1)
+                {
+                    continue;
+                }
+                recentTimes[indices[0]] = Math.Max(time, recentTimes.GetValueOrDefault(indices[0]));
+            }
+            foreach (var (index, time) in recentTimes)
+            {
+                Set(times, index, time);
             }
 
             if (currentReward == 0 && !string.IsNullOrEmpty(scrape.Overview.BannerEmblem))
@@ -395,23 +433,38 @@ namespace ME3TweaksModManager.modmanager.helpers.n7hq
             }
 
             var version = table.Version.ToString(CultureInfo.InvariantCulture);
-            // Completion times aren't on N7HQ. The game only shows them, it doesn't act on them
-            var noTimes = string.Join(",", Enumerable.Repeat(0, 250));
+            // Most completion times aren't on N7HQ and stay 0. The game only shows them, it doesn't act on them
             return new JObject
             {
                 ["completion"] = $"{version},{scrape.Overview.ChallengePoints ?? 0},{string.Join(",", completion)}",
                 ["progress"] = $"{version},{string.Join(",", progress)}",
                 ["rewardLevels"] = $"{version},{string.Join(",", rewardLevels)}",
-                ["completionTimes"] = noTimes,
-                ["completionTimes2"] = noTimes,
-                ["completionTimes3"] = noTimes
+                ["completionTimes"] = TimesString(0),
+                ["completionTimes2"] = TimesString(1),
+                ["completionTimes3"] = TimesString(2)
             };
+
+            string TimesString(int part) => string.Join(",", times.Skip(part * CompletionTimesPerString).Take(CompletionTimesPerString));
 
             void Apply(N7HqChallengeData match, N7HqChallenge challenge)
             {
                 Set(completion, match.Index, Math.Max(challenge.TimesCompleted ?? 0, challenge.Complete ? 1 : 0));
                 // N7HQ caps progress at each tier's goal, so the highest tier has the best value
                 SetMax(progress, match.Progress, challenge.Progress?[0]);
+                if (challenge.Complete || challenge.TimesCompleted > 0)
+                {
+                    AddTitle(completedChallenges, challenge.Title, match.Index);
+                }
+            }
+
+            static void AddTitle(Dictionary<string, List<int>> titles, string title, int index)
+            {
+                var key = title?.Trim() ?? "";
+                if (!titles.TryGetValue(key, out var indices))
+                {
+                    titles[key] = indices = new List<int>();
+                }
+                indices.Add(index);
             }
 
             static bool SameTitle(string a, string b) => string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
@@ -431,6 +484,20 @@ namespace ME3TweaksModManager.modmanager.helpers.n7hq
                     values[i] = Math.Max(values[i], v);
                 }
             }
+        }
+
+        /// <summary>
+        /// Turns an N7HQ date into the Unix time the game stores. Null if it isn't a date
+        /// </summary>
+        internal static int? ParseTime(string date)
+        {
+            if (!DateTime.TryParseExact(date?.Trim(), DateFormats, CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed))
+            {
+                return null;
+            }
+            var seconds = new DateTimeOffset(parsed).ToUnixTimeSeconds();
+            return seconds is > 0 and <= int.MaxValue ? (int)seconds : null;
         }
 
         private static string PowerString(N7HqKitPower power, N7HqPower scraped)
