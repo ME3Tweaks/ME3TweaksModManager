@@ -1,5 +1,4 @@
 ﻿using AdonisUI;
-using CliWrap.EventStream;
 using CommandLine;
 using LegendaryExplorerCore;
 using LegendaryExplorerCore.Gammtek.Extensions;
@@ -26,8 +25,8 @@ using ME3TweaksModManager.modmanager.localizations;
 using ME3TweaksModManager.modmanager.me3tweaks;
 using ME3TweaksModManager.modmanager.me3tweaks.online;
 using ME3TweaksModManager.modmanager.me3tweaks.services;
-using ME3TweaksModManager.modmanager.memoryanalyzer;
 using ME3TweaksModManager.modmanager.milan;
+using ME3TweaksModManager.modmanager.milan.updater;
 using ME3TweaksModManager.modmanager.nexusmodsintegration;
 using ME3TweaksModManager.modmanager.objects;
 using ME3TweaksModManager.modmanager.objects.batch;
@@ -45,7 +44,6 @@ using NickStrupat;
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Management;
 using System.Runtime;
 using System.Threading;
 using System.Threading.Tasks;
@@ -58,6 +56,7 @@ using System.Windows.Threading;
 using M3OnlineContent = ME3TweaksModManager.modmanager.me3tweaks.services.M3OnlineContent;
 using Mod = ME3TweaksModManager.modmanager.objects.mod.Mod;
 using StarterKitContentSelector = ME3TweaksModManager.modmanager.windows.dialog.StarterKitContentSelector;
+using ME3TweaksModManager.modmanager.memoryanalyzer;
 
 namespace ME3TweaksModManager
 {
@@ -3548,6 +3547,13 @@ namespace ME3TweaksModManager
 
                 // Mods that have been imported will be in ModsToCheckForUpdates, which is handled by PanelResult
                 ReleaseBusyControl();
+
+                if (b.Data is LMPUpdateArchiveInfo lmpUpdate)
+                {
+                    // MilanUpdatePanel handles this archive
+                    MilanUpdatePanel.ShowUpdate(this, lmpUpdate);
+                    return;
+                }
 
                 // This is kind of a hack for mod inspector, but it doesn't really fit in panel result's purpose
                 if (b.Data is (Mod compressedModToInstall, bool compressed))
