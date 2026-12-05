@@ -944,7 +944,7 @@ namespace ME3TweaksModManager.modmanager.installer
                 metacmm.OptionsSelectedAtInstallTime.ReplaceAll(optionsChosen);
 
                 // Write it out to disk
-                metacmm.WriteMetaCMM(metacmmPath, App.BuildNumber.ToString());
+                metacmm.WriteMetaCMM(metacmmPath, App.BuildNumber.ToString(), Settings.InstanceGuid.ToString());
 
                 installedMetaCmms[addedDLCFolder] = metacmm;
             }
