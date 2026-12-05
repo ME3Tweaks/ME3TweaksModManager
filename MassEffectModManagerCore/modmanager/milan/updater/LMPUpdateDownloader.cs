@@ -215,7 +215,7 @@ namespace ME3TweaksModManager.modmanager.milan.updater
                 }
             }
 
-            throw new Exception($"Unable to download Part {index + 1}, no server has an available file that matches. Is the server manifest wrong? The last error was:\n{lastError}");
+            throw new Exception($"Unable to download update part {index + 1}, exhausted all endpoints. Is the server manifest wrong? The last error was:\n{lastError}");
         }
 
         /// <summary>
