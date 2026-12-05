@@ -3384,5 +3384,15 @@
     <system:String x:Key="string_morphFaceEditor">Morph Face Editor</system:String>
     <system:String x:Key="string_tooltip_morphFaceEditor">Edit morph faces with a live 3D preview</system:String>
 
+    <!-- LMP online updates -->
+    <system:String x:Key="string_lmpDeltaUpdateAvailable">Delta update available</system:String>
+    <!-- Shown when a smaller update can be applied (only changes) -->
+    <system:String x:Key="string_lmpFullUpdateRequired">Full update required</system:String>
+    <!-- Shown when a full update (full redownload) is required for a mod update -->
+    <system:String x:Key="string_lmpUpdateNeedsNewerModManager">Requires a newer version of Mod Manager</system:String>
+    <system:String x:Key="string_interp_lmpDeltaDownloadSize">{0} download</system:String>
+    <!-- 0={File size, e.g. 512 MB} -->
+    <system:String x:Key="string_openDownloadPage">Open download page</system:String>
+
 
 </ResourceDictionary>

@@ -2491,5 +2491,12 @@ namespace ME3TweaksModManager.modmanager.localizations
 		public const string string_interp_joinedMultiplayerLobby = "string_interp_joinedMultiplayerLobby";
 		public const string string_interp_couldNotJoinMultiplayerLobby = "string_interp_couldNotJoinMultiplayerLobby";
 		public const string string_dialog_invalidJoinLink = "string_dialog_invalidJoinLink";
+		public const string string_morphFaceEditor = "string_morphFaceEditor";
+		public const string string_tooltip_morphFaceEditor = "string_tooltip_morphFaceEditor";
+		public const string string_lmpDeltaUpdateAvailable = "string_lmpDeltaUpdateAvailable";
+		public const string string_lmpFullUpdateRequired = "string_lmpFullUpdateRequired";
+		public const string string_lmpUpdateNeedsNewerModManager = "string_lmpUpdateNeedsNewerModManager";
+		public const string string_interp_lmpDeltaDownloadSize = "string_interp_lmpDeltaDownloadSize";
+		public const string string_openDownloadPage = "string_openDownloadPage";
 	}
 }
