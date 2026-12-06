@@ -1,4 +1,5 @@
 ﻿using LegendaryExplorerCore.Gammtek.Extensions.Collections.Generic;
+using LegendaryExplorerCore.Helpers;
 using LegendaryExplorerCore.Misc;
 using ME3TweaksCore.Helpers;
 using ME3TweaksCore.Services;
@@ -649,6 +650,12 @@ namespace ME3TweaksModManager.modmanager.loaders
                 };
                 if (m.ShowDialog(centeringWindow) == true)
                 {
+                    // 12/06/2026 - Validate library path since users are putting at root of MELE
+                    if (!ValidateModLibraryPath(m.FolderName))
+                    {
+                        return false;
+                    }
+
                     Settings.ModLibraryPath = m.FolderName;
                     if (loadModsAfterSelecting)
                     {
@@ -660,6 +667,31 @@ namespace ME3TweaksModManager.modmanager.loaders
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Checks a user's selected mod library path to see if it's in a bad location
+        /// </summary>
+        /// <param name="testPath"></param>
+        private static bool ValidateModLibraryPath(string testPath)
+        {
+            var pathName = Path.GetFileName(testPath);
+            if (pathName.CaseInsensitiveEquals(@"Game"))
+            {
+                var parent = Directory.GetParent(testPath);
+                if (parent != null && parent.Name == @"Mass Effect Legendary Edition")
+                {
+                    M3Log.Error($@"User appears to be trying to select Mass Effect Legendary Editon/Game as library path, blocking");
+                    M3L.ShowDialog(MainWindow.Instance, "Invalid mod library location: Cannot use Mass Effect Legendary Edition Game folder as a mod library location.");
+                    return false;
+                }
+                // Probably should add others...
+
+            }
+
+
+            // OK
+            return true;
         }
 
         /// <summary>
