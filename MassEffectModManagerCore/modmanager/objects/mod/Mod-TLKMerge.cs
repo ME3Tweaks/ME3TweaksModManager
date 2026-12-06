@@ -79,7 +79,8 @@ namespace ME3TweaksModManager.modmanager.objects.mod
 
 
             // Map of package name -> TLK filenames to install into it
-            var dict = new Dictionary<string, List<string>>();
+            // Case-insensitive so two groups never end up on the same package (#541)
+            var dict = new Dictionary<string, List<string>>(StringComparer.InvariantCultureIgnoreCase);
 
             // Build map of files
             foreach (var tlkM in allFilenames)
@@ -167,12 +168,13 @@ namespace ME3TweaksModManager.modmanager.objects.mod
         }
 
         /// <summary>
-        /// Installs a TLK merge. Returns null if OK, otherwise returns an error string.
+        /// Applies a TLK merge to its package in the given cache. Packages are not saved. Returns null if OK, otherwise returns an error string.
         /// </summary>
         /// <param name="tlkXmlName"></param>
         /// <param name="gameFileMapping"></param>
+        /// <param name="cache">Cache that holds the package being merged into. It must not evict packages, or earlier merges will be lost.</param>
         /// <returns></returns>
-        public string InstallTLKMerge(string tlkXmlName, CompressedTLKMergeData compressedTlkMergeData, Dictionary<string, string> gameFileMapping, bool savePackage, PackageCache cache, GameTarget target, Mod modBeingInstalled, Action<BasegameFileRecord> addBasegameRecord)
+        public string InstallTLKMerge(string tlkXmlName, CompressedTLKMergeData compressedTlkMergeData, Dictionary<string, string> gameFileMapping, PackageCache cache, GameTarget target)
         {
             // Need to load file into memory
             string xmlContents;
@@ -295,18 +297,28 @@ namespace ME3TweaksModManager.modmanager.objects.mod
 
                     // Update set string refs so next application applies against updated and not just against the original loaded set
                     talkFile.StringRefs = strRefs;
-
-                    if (savePackage && package.IsModified)
-                    {
-                        M3Log.Information($@"Saving TLKMerged package {packagePath}");
-                        package.Save();
-                        addBasegameRecord?.Invoke(new M3BasegameFileRecord(package.FilePath, (int)new FileInfo(package.FilePath).Length, target, modBeingInstalled));
-                        cache.DropPackageFromCache(packagePath); // we are not doing more operations on this file so drop it out
-                    }
                 }
             }
-            // Logic subject to change in future!
+            // No error - OK
             return null;
+        }
+
+        /// <summary>
+        /// Saves every modified package in the cache after TLK merges have been applied to them
+        /// </summary>
+        public void SaveTLKMergedPackages(PackageCache cache, GameTarget target, Mod modBeingInstalled, Action<BasegameFileRecord> addBasegameRecord)
+        {
+            foreach (var package in cache.GetPackageList())
+            {
+                if (!package.IsModified)
+                {
+                    continue;
+                }
+
+                M3Log.Information($@"Saving TLKMerged package {package.FilePath}");
+                package.Save();
+                addBasegameRecord?.Invoke(new M3BasegameFileRecord(package.FilePath, (int)new FileInfo(package.FilePath).Length, target, modBeingInstalled));
+            }
         }
     }
 }

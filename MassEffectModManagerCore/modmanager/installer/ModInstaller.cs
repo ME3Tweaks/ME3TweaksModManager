@@ -1127,7 +1127,6 @@ namespace ME3TweaksModManager.modmanager.installer
                 var gameMap = MELoadedFiles.GetFilesLoadedInGame(InstallOptionsPackage.InstallTarget.Game, gameRootOverride: InstallOptionsPackage.InstallTarget.TargetPath);
                 int doneMerges = 0;
                 int totalTlkMerges = mergeFiles.Count;
-                PackageCache cache = new PackageCache() { CacheMaxSize = 12 };
 
                 // 06/05/2022 Change to parallel
                 Exception parallelException = null;
@@ -1139,7 +1138,8 @@ namespace ME3TweaksModManager.modmanager.installer
                         return;
 
                     SystemSleepManager.PreventSleep(@"ModInstaller");
-
+                    using var groupCache = new PackageCache();
+                    bool groupFailed = false;
                     for (int i = 0; i < tlkFileMap.Value.Count; i++)
                     {
                         if (parallelException == null)
@@ -1147,13 +1147,34 @@ namespace ME3TweaksModManager.modmanager.installer
                             try
                             {
                                 var tlkXmlFile = tlkFileMap.Value[i];
-                                InstallOptionsPackage.ModBeingInstalled.InstallTLKMerge(tlkXmlFile, compressedTlkData, gameMap, i == tlkFileMap.Value.Count - 1, cache, InstallOptionsPackage.InstallTarget, InstallOptionsPackage.ModBeingInstalled, x => basegameIdentificationServiceRecords[x.file] = x);
+                                InstallOptionsPackage.ModBeingInstalled.InstallTLKMerge(tlkXmlFile, compressedTlkData, gameMap, groupCache, InstallOptionsPackage.InstallTarget);
                             }
                             catch (Exception e)
                             {
+                                groupFailed = true;
                                 parallelException = e;
                                 M3Log.Exception(e, $@"Error installing TLK merge file {tlkFileMap.Value[i]}");
                             }
+                        }
+                    }
+
+                    if (!groupFailed && parallelException == null)
+                    {
+                        // No errors, no exceptions
+                        try
+                        {
+                            InstallOptionsPackage.ModBeingInstalled.SaveTLKMergedPackages(groupCache, InstallOptionsPackage.InstallTarget, InstallOptionsPackage.ModBeingInstalled, x =>
+                            {
+                                lock (basegameIdentificationServiceRecords)
+                                {
+                                    basegameIdentificationServiceRecords[x.file] = x;
+                                }
+                            });
+                        }
+                        catch (Exception e)
+                        {
+                            parallelException = e;
+                            M3Log.Exception(e, $@"Error saving TLK merged package for {tlkFileMap.Key}");
                         }
                     }
 
