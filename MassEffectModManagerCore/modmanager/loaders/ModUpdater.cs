@@ -198,28 +198,31 @@ namespace ME3TweaksModManager.modmanager.loaders
             }
 
             var results = new List<ModUpdateInfo>();
+            var playtest = Settings.EnableLMPPlaytestChannel;
+            var target = manifest.TargetVersion(playtest);
 
             foreach (var mod in lmpMods)
             {
-                if (!restoreMode && !manifest.IsNewerThan(mod))
+                if (!restoreMode && !manifest.IsNewerThan(mod, playtest))
                 {
                     continue;
                 }
 
                 // Restore mode forces full redownload
-                var delta = restoreMode ? null : manifest.FindDelta(mod);
+                var delta = restoreMode ? null : manifest.FindDelta(mod, playtest);
                 var info = new LMPModUpdateInfo
                 {
                     mod = mod,
                     OnlineManifest = manifest,
+                    IncludePlaytest = playtest,
                     Delta = delta,
-                    versionstr = manifest.LatestVersion
+                    versionstr = target
                 };
                 // Set UI variables
                 info.ResolveVersionVar();
                 info.SetLocalizedInfo();
                 results.Add(info);
-                M3Log.Information($@"LMP out of date: {mod.ModName} {mod.ModVersionString}, server version: {manifest.LatestVersion}");
+                M3Log.Information($@"LMP out of date: {mod.ModName} {mod.ModVersionString}, server version: {target}{(manifest.IsPlaytestTarget(playtest) ? @" (playtest)" : "")}");
                 M3Log.Information(delta != null ? $"Delta update available ({FileSize.FormatSize(delta.Size)} with {delta.Parts.Count} parts" : "Full update required");
             }
             return results;

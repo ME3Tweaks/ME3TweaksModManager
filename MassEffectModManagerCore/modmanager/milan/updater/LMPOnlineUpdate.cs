@@ -40,8 +40,48 @@ namespace ME3TweaksModManager.modmanager.milan.updater
         [JsonProperty(@"fullreleaseurl")]
         public string FullReleaseUrl { get; set; }
 
+        /// <summary>
+        /// Newest playtest version, only offered to users on the playtest channel. Optional
+        /// </summary>
+        [JsonProperty(@"latestplaytestversion")]
+        public string LatestPlaytestVersion { get; set; }
+
+        /// <summary>
+        /// Changelog for the playtest version. Falls back to the normal one
+        /// </summary>
+        [JsonProperty(@"playtestchangelog")]
+        public string PlaytestChangelog { get; set; }
+
+        [JsonProperty(@"playtestchangelogurl")]
+        public string PlaytestChangelogUrl { get; set; }
+
+        /// <summary>
+        /// Where to get the full playtest release. Falls back to the normal one
+        /// </summary>
+        [JsonProperty(@"playtestfullreleaseurl")]
+        public string PlaytestFullReleaseUrl { get; set; }
+
         [JsonProperty(@"updates")]
         public List<LMPOnlineDelta> Updates { get; set; } = new();
+
+        /// <summary>
+        /// If the version we'd update to is the playtest one
+        /// </summary>
+        public bool IsPlaytestTarget(bool includePlaytest)
+        {
+            return includePlaytest && ProperVersion.TryParse(LatestPlaytestVersion, out var playtest) && (!ProperVersion.TryParse(LatestVersion, out var stable) || ProperVersion.IsGreaterThan(playtest, stable));
+        }
+
+        /// <summary>
+        /// The version this channel should be on
+        /// </summary>
+        public string TargetVersion(bool includePlaytest) => IsPlaytestTarget(includePlaytest) ? LatestPlaytestVersion : LatestVersion;
+
+        public string TargetChangelog(bool includePlaytest) => IsPlaytestTarget(includePlaytest) && !string.IsNullOrWhiteSpace(PlaytestChangelog) ? PlaytestChangelog : Changelog;
+
+        public string TargetChangelogUrl(bool includePlaytest) => IsPlaytestTarget(includePlaytest) && !string.IsNullOrWhiteSpace(PlaytestChangelogUrl) ? PlaytestChangelogUrl : ChangelogUrl;
+
+        public string TargetFullReleaseUrl(bool includePlaytest) => IsPlaytestTarget(includePlaytest) && !string.IsNullOrWhiteSpace(PlaytestFullReleaseUrl) ? PlaytestFullReleaseUrl : FullReleaseUrl;
 
         /// <summary>
         /// Fetches the manifest from ME3Tweaks. This MUST run on a background thread!
@@ -68,24 +108,26 @@ namespace ME3TweaksModManager.modmanager.milan.updater
         }
 
         /// <summary>
-        /// If the server's latest version is newer than the given mod
+        /// If the server's latest version on this channel is newer than the given mod
         /// </summary>
-        public bool IsNewerThan(Mod mod)
+        public bool IsNewerThan(Mod mod, bool includePlaytest)
         {
-            if (!ProperVersion.TryParse(LatestVersion, out var latest))
+            var target = TargetVersion(includePlaytest);
+            if (!ProperVersion.TryParse(target, out var latest))
             {
-                M3Log.Error($@"Cannot parse LMP latest version from server: {LatestVersion}");
+                M3Log.Error($@"Cannot parse LMP latest version from server: {target}");
                 return false;
             }
             return mod.ParsedModVersion == null || ProperVersion.IsGreaterThan(latest, mod.ParsedModVersion);
         }
 
         /// <summary>
-        /// Returns the delta (if any) that transforms the given mod to the latest version
+        /// Returns the delta (if any) that transforms the given mod to the latest version on this channel
         /// </summary>
-        public LMPOnlineDelta FindDelta(Mod mod)
+        public LMPOnlineDelta FindDelta(Mod mod, bool includePlaytest)
         {
-            return Updates?.FirstOrDefault(d => d.Parts != null && d.Parts.Count > 0 && LMPUpdateVersions.Matches(mod, d.FromVersion) && LMPUpdateVersions.Equal(d.ToVersion, LatestVersion));
+            var target = TargetVersion(includePlaytest);
+            return Updates?.FirstOrDefault(d => d.Parts != null && d.Parts.Count > 0 && (includePlaytest || !d.Playtest) && LMPUpdateVersions.Matches(mod, d.FromVersion) && LMPUpdateVersions.Equal(d.ToVersion, target));
         }
     }
 
@@ -105,6 +147,12 @@ namespace ME3TweaksModManager.modmanager.milan.updater
         /// </summary>
         [JsonProperty(@"formatversion")]
         public int FormatVersion { get; set; }
+
+        /// <summary>
+        /// If update is only for playtesters
+        /// </summary>
+        [JsonProperty(@"playtest")]
+        public bool Playtest { get; set; }
 
         /// <summary>
         /// Size of the final 7z

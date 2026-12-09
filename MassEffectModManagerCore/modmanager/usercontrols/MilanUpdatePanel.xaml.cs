@@ -250,7 +250,7 @@ namespace ME3TweaksModManager.modmanager.usercontrols
         {
             var delta = online.Delta;
             var mod = online.mod;
-            downloadUrl = online.OnlineManifest.FullReleaseUrl;
+            downloadUrl = online.FullReleaseUrl;
             mod.LoadBannerImage();
             Banner = mod.BannerBitmap;
 

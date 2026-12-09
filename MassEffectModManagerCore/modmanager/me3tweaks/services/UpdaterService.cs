@@ -733,6 +733,11 @@ namespace ME3TweaksModManager.modmanager.me3tweaks.services
             public LMPOnlineManifest OnlineManifest { get; init; }
 
             /// <summary>
+            /// If the user is on the playtest channel
+            /// </summary>
+            public bool IncludePlaytest { get; init; }
+
+            /// <summary>
             /// Contains the online delta information about this update
             /// Null if there's no delta but there's still an update (full update)
             /// </summary>
@@ -740,7 +745,9 @@ namespace ME3TweaksModManager.modmanager.me3tweaks.services
 
             public string UIStatusString { get; set; }
             public string DownloadSizeText { get; set; }
-            public string ChangelogUrl => OnlineManifest?.ChangelogUrl;
+            public string ChangelogUrl => OnlineManifest?.TargetChangelogUrl(IncludePlaytest);
+
+            public string FullReleaseUrl => OnlineManifest?.TargetFullReleaseUrl(IncludePlaytest);
             public bool HasChangelogUrl => !string.IsNullOrWhiteSpace(ChangelogUrl);
 
             /// <summary>
@@ -751,7 +758,7 @@ namespace ME3TweaksModManager.modmanager.me3tweaks.services
             internal override void SetLocalizedInfo()
             {
                 base.SetLocalizedInfo();
-                changelog = OnlineManifest?.Changelog;
+                changelog = OnlineManifest?.TargetChangelog(IncludePlaytest);
                 if (CanApplyDelta)
                 {
                     UIStatusString = M3L.GetString(M3L.string_lmpDeltaUpdateAvailable);

@@ -185,7 +185,7 @@ namespace ME3TweaksModManager.modmanager.usercontrols
         {
             if (!lui.CanApplyDelta)
             {
-                var url = lui.OnlineManifest?.FullReleaseUrl;
+                var url = lui.FullReleaseUrl;
                 if (!string.IsNullOrWhiteSpace(url))
                 {
                     M3Utilities.OpenWebpage(url);

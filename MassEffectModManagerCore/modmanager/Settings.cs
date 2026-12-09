@@ -386,6 +386,14 @@ namespace ME3TweaksModManager.modmanager
             set => SetProperty(ref _enableLE1CoalescedMerge, value);
         }
 
+
+        private static bool _enableLMPPlaytestChannel = false;
+        public static bool EnableLMPPlaytestChannel
+        {
+            get => _enableLMPPlaytestChannel;
+            set => SetProperty(ref _enableLMPPlaytestChannel, value);
+        }
+
         private static bool _enableLE12DAMerge = true;
         public static bool EnableLE12DAMerge
         {
@@ -454,6 +462,13 @@ namespace ME3TweaksModManager.modmanager
         {
             get => _oneTimeMessageLe1CoalescedOverwriteWarning;
             set => SetProperty(ref _oneTimeMessageLe1CoalescedOverwriteWarning, value);
+        }
+
+        private static bool _oneTimeMessageLmpChallengeRepairAvailable = true;
+        public static bool OneTimeMessage_LmpChallengeRepairAvailable
+        {
+            get => _oneTimeMessageLmpChallengeRepairAvailable;
+            set => SetProperty(ref _oneTimeMessageLmpChallengeRepairAvailable, value);
         }
 
         // Linux stuff.
@@ -582,6 +597,7 @@ namespace ME3TweaksModManager.modmanager
             // LEGENDARY
             SkipLELauncher = LoadSettingBool(settingsIni, "ModManager", "SkipLELauncher", true);
             EnableLE1CoalescedMerge = LoadSettingBool(settingsIni, "ModManager", "EnableLE1CoalescedMerge", true);
+            EnableLMPPlaytestChannel = LoadSettingBool(settingsIni, "ModManager", "EnableLMPPlaytestChannel", false);
             EnableLE12DAMerge = LoadSettingBool(settingsIni, "ModManager", "EnableLE12DAMerge", true);
             GenerationSettingLE = LoadSettingBool(settingsIni, "ModManager", "GenerationSettingLE", true);
             GenerationSettingOT = LoadSettingBool(settingsIni, "ModManager", "GenerationSettingOT", true);
@@ -598,6 +614,7 @@ namespace ME3TweaksModManager.modmanager
             // Dismiss messages -> True means dialog should be shown
             OneTimeMessage_ModListIsNotListOfInstalledMods = LoadSettingBool(settingsIni, "ModManager", "ShowModListNotInstalledModsMessage", true);
             OneTimeMessage_LE1CoalescedOverwriteWarning = LoadSettingBool(settingsIni, "ModManager", "ShowLE1CoalescedMergeOverwritesFile", true);
+            OneTimeMessage_LmpChallengeRepairAvailable = LoadSettingBool(settingsIni, "ModManager", "ShowLmpChallengeRepairAvailable", true);
 
             // Config Merge
             IsLE1ConsoleKeySet = LoadSettingBool(settingsIni, "ConfigMerge", "IsLE1ConsoleKeySet", false);
@@ -809,6 +826,7 @@ namespace ME3TweaksModManager.modmanager
                     SaveSettingBool(settingsIni, "ModManager", "DoubleClickModInstall", DoubleClickModInstall);
                     SaveSettingBool(settingsIni, "ModManager", "ShowModListNotInstalledModsMessage", OneTimeMessage_ModListIsNotListOfInstalledMods);
                     SaveSettingBool(settingsIni, "ModManager", "ShowLE1CoalescedMergeOverwritesFile", OneTimeMessage_LE1CoalescedOverwriteWarning);
+                    SaveSettingBool(settingsIni, "ModManager", "ShowLmpChallengeRepairAvailable", OneTimeMessage_LmpChallengeRepairAvailable);
                     SaveSettingString(settingsIni, "ModManager", "ModDownloadCacheFolder", ModDownloadCacheFolder);
                     SaveSettingGuid(settingsIni, "ModManager", "SelectedLE1LaunchOption", SelectedLE1LaunchOption);
                     SaveSettingGuid(settingsIni, "ModManager", "SelectedLE2LaunchOption", SelectedLE2LaunchOption);
@@ -821,6 +839,7 @@ namespace ME3TweaksModManager.modmanager
 
                     SaveSettingBool(settingsIni, "ModManager", "EnableLE1CoalescedMerge", EnableLE1CoalescedMerge);
                     SaveSettingBool(settingsIni, "ModManager", "EnableLE12DAMerge", EnableLE12DAMerge);
+                    SaveSettingBool(settingsIni, "ModManager", "EnableLMPPlaytestChannel", EnableLMPPlaytestChannel);
                     SaveSettingBool(settingsIni, "ModManager", "ForcePullContentNextBoot", ForcePullContentNextBoot);
                     SaveSettingInt(settingsIni, "ModManager", "LastBootedBuild", LastBootedBuild);
                     SaveSettingBool(settingsIni, "ModManager", "ShowInstalledModsInLibrary", ShowInstalledModsInLibrary);

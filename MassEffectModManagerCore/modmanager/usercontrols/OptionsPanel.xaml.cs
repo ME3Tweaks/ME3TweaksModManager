@@ -76,6 +76,7 @@ namespace ME3TweaksModManager.modmanager.usercontrols
                         new M3BooleanSetting(settingsType, nameof(Settings.SkipLELauncher), M3L.string_launcherAutobootSelectedGame, M3L.string_description_autobootLE),
                         new M3BooleanSetting(settingsType, nameof(Settings.EnableLE1CoalescedMerge), M3L.string_lE1EnableCoalescedMerge, M3L.string_description_le1CoalescedMergeOption),
                         new M3BooleanSetting(settingsType, nameof(Settings.EnableLE12DAMerge), M3L.string_LE1Enable2DAMerge, M3L.string_description_LE1Enable2DAMerge),
+                        new M3BooleanSetting(settingsType, nameof(Settings.EnableLMPPlaytestChannel), M3L.string_options_lmpPlaytestChannel, M3L.string_options_description_lmpPlaytestChannel),
                     ]
                 },
 
