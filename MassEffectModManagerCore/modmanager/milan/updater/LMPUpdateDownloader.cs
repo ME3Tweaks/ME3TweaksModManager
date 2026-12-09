@@ -67,6 +67,12 @@ namespace ME3TweaksModManager.modmanager.milan.updater
         /// </summary>
         public async Task<string> DownloadAsync(CancellationToken token)
         {
+            // Ensure hash isn't used as exploit
+            if (!IsSha256(Delta.Hash) || Delta.Parts.Any(p => !IsSha256(p.Hash)))
+            {
+                throw new Exception(@"The server manifest has an invalid hash");
+            }
+
             var dir = Directory.CreateDirectory(Folder);
             dir.Attributes |= FileAttributes.Hidden;
             var archivePath = Path.Combine(Folder, Delta.Hash.ToLowerInvariant() + @".7z");
@@ -294,6 +300,8 @@ namespace ME3TweaksModManager.modmanager.milan.updater
                 MUtilities.TryDelete(tmp);
             }
         }
+
+        private static bool IsSha256(string hash) => hash != null && Regex.IsMatch(hash, @"^[0-9a-fA-F]{64}$");
 
         private static bool IsValid(string path, long size, string hash)
         {
