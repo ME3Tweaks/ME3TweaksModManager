@@ -2916,6 +2916,8 @@
     <system:String x:Key="string_description_originalTrilogySettings">These options only apply when modding the Original Trilogy.</system:String>
     <system:String x:Key="string_preferCompressingPackages">Prefer compressing packages on import</system:String>
     <system:String x:Key="string_description_preferCompressingPackages">Package files in the original trilogy were modded and distributed uncompressed. Turning this option on will compress them on import, saving disk space, at the cost of additional import time.</system:String>
+    <system:String x:Key="string_options_lmpPlaytestChannel">LMP: Playtest updates</system:String>
+    <system:String x:Key="string_options_description_lmpPlaytestChannel">When checking for updates to Legendary Edition Multiplayer, include playtest versions. Playtest versions will have few players but are available for testing upcoming changes.</system:String>
 
     <!-- Check Box Combo Box Control -->
     <system:String x:Key="string_noItemsSelected">No items selected</system:String>

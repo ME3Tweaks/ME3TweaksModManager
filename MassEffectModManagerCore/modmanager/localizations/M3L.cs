@@ -2193,6 +2193,8 @@ namespace ME3TweaksModManager.modmanager.localizations
 		public const string string_description_originalTrilogySettings = "string_description_originalTrilogySettings";
 		public const string string_preferCompressingPackages = "string_preferCompressingPackages";
 		public const string string_description_preferCompressingPackages = "string_description_preferCompressingPackages";
+		public const string string_options_lmpPlaytestChannel = "string_options_lmpPlaytestChannel";
+		public const string string_options_description_lmpPlaytestChannel = "string_options_description_lmpPlaytestChannel";
 		public const string string_noItemsSelected = "string_noItemsSelected";
 		public const string string_synchronizedSquadmateOutfits = "string_synchronizedSquadmateOutfits";
 		public const string string_synchronizingSquadmateOutfitFiles = "string_synchronizingSquadmateOutfitFiles";
