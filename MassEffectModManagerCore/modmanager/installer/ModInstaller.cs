@@ -191,6 +191,11 @@ namespace ME3TweaksModManager.modmanager.installer
         /// <returns></returns>
         private bool CheckForGameBackup()
         {
+            if (InstallOptionsPackage.ModBeingInstalled.Game == MEGame.LMP)
+            {
+                // LMP doesn't have game backups
+                return true;
+            }
             var hasBackup = InstallOptionsPackage.HasDoneBackupCheck || BackupService.GetBackupStatus(InstallOptionsPackage.ModBeingInstalled.Game).BackedUp;
             var hasAnyGameModificationJobs = InstallOptionsPackage.ModBeingInstalled.InstallationJobs.Any(x => x.Header != ModJob.JobHeader.CUSTOMDLC && x.Header != ModJob.JobHeader.BALANCE_CHANGES);
 
@@ -267,7 +272,20 @@ namespace ME3TweaksModManager.modmanager.installer
         /// Performs the mod installation. This is a blocking method and must be run on a background thread or a new task.Run()!
         /// </summary>
         public async Task InstallMod()
-        {   
+        {
+            try
+            {
+                await InstallModInternal();
+            }
+            finally
+            {
+                // Not every caller goes through ModInstallerPanel (e.g. Milan), so release the wake lock here
+                SystemSleepManager.AllowSleep();
+            }
+        }
+
+        private async Task InstallModInternal()
+        {
             var sw = Stopwatch.StartNew();
             bool testrun = false; //change to true to test
             M3Log.Information(@"Mod Installer Background thread starting");
@@ -1300,7 +1318,7 @@ namespace ME3TweaksModManager.modmanager.installer
             else if (InstallOptionsPackage.ModBeingInstalled.Game == MEGame.LE3)
             {
                 await ASIManager.InstallASIToTargetByGroupID(ASIModUpdateGroupID.LE3_AutoTOCLE, @"AutoTOC", InstallOptionsPackage.InstallTarget);
-            } 
+            }
             else if (InstallOptionsPackage.ModBeingInstalled.Game == MEGame.LMP)
             {
                 // TODO: INSTALL ASIS FOR LMP
