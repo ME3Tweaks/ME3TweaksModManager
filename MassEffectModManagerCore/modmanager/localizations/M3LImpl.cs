@@ -211,6 +211,8 @@ namespace ME3TweaksModManager.modmanager.localizations
         /// <param name="resourceKey">The resource key for the localized string. Must start with "string_".</param>
         /// <param name="interpolationItems">Optional parameters to format into the localized string.</param>
         /// <returns>The localized and formatted string, or an error message if the resource cannot be found.</returns>
+        private static readonly HashSet<string> ReportedBadStringKeys = new HashSet<string>();
+
         internal static string GetString(string resourceKey, params object[] interpolationItems)
         {
             if (System.Windows.Application.Current == null) return @"TESTRUN"; //running in test mode
@@ -224,7 +226,16 @@ namespace ME3TweaksModManager.modmanager.localizations
             catch (Exception e)
             {
                 M3Log.Error($@"Error fetching string with key {resourceKey}: {e.ToString()}.");
-                M3OpenTelemetry.TrackError(e, new Dictionary<string, string> { { @"String key", resourceKey } });
+                // 12/09/2026 - Reduce telemetry
+                bool firstReport;
+                lock (ReportedBadStringKeys)
+                {
+                    firstReport = ReportedBadStringKeys.Add(resourceKey);
+                }
+                if (firstReport)
+                {
+                    M3OpenTelemetry.TrackError(e, new Dictionary<string, string> { { @"String key", resourceKey } });
+                }
                 return $@"Error fetching string with key {resourceKey}: {e.ToString()}! Please report this to Mgamerz";
             }
         }
