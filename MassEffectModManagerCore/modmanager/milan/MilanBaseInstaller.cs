@@ -266,7 +266,7 @@ namespace ME3TweaksModManager.modmanager.milan
            @"SFXNotificationImages_SniperRifles.pcc",
            @"SFXNotification_ModLarge.pcc",
            @"SFXNotification_WeaponUpgrades.pcc",
-           @"SFXWeaponImages_HeavyWeapons.pcc",
+           @"SFXWeaponImages_HeavyWeapons.pcc", // NOTE: 1.1 ships this in Milan but 34/36 don't - TODO: Move this list to ship with MilanSlash as a manifest for installer
             
             // Pawns
            @"SFXPawn_Atlas.pcc",
