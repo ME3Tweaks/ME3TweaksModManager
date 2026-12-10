@@ -437,6 +437,18 @@ namespace ME3TweaksModManager.modmanager.usercontrols
                         {
                             M3L.ShowDialog(owner, $"{milanMod.ModName} was installed, but Mod Manager could not find an original ME3 installation for profile migration.", "ME3 target not found", MessageBoxButton.OK, MessageBoxImage.Error);
                         }
+                        else
+                        {
+                            // The game may be started outside of M3 after an update, so check the existing profile now
+                            try
+                            {
+                                LmpChallengeRepair.OfferRepairIfWiped(owner);
+                            }
+                            catch (Exception e)
+                            {
+                                M3Log.Exception(e, @"Failed to check MP_Profile challenge data after installing LMP:");
+                            }
+                        }
                     });
                 }
                 catch (Exception e)

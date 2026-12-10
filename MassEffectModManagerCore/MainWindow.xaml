@@ -1188,6 +1188,14 @@
                             Header="Repair LMP challenge data..."
                             Command="{Binding RepairLmpChallengesCommand}"
                             ToolTip="Restores challenge progress and points from an earlier profile import or backup. Nothing else in the profile is changed" />
+                        <MenuItem
+                            Header="Recalculate LMP challenge points..."
+                            Command="{Binding RecalculateLmpChallengePointsCommand}"
+                            ToolTip="Sets your challenge points to what your completed challenges are worth. Challenge progress, completions and banners are kept" />
+                        <MenuItem
+                            Header="Reset LMP challenge data..."
+                            Command="{Binding ResetLmpChallengesCommand}"
+                            ToolTip="Clears all challenge progress, points and banners so they start over. Nothing else in the profile is changed" />
                     </MenuItem>
                     <MenuItem
                         Header="{DynamicResource string_Additionalmoddingtools}"

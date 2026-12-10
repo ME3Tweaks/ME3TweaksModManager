@@ -45,7 +45,7 @@ namespace ME3TweaksModManager
                             // Catch profiles an earlier LMP release wiped the challenges from
                             try
                             {
-                                LmpChallengeRepair.OfferRepairAtLaunch(this);
+                                LmpChallengeRepair.OfferRepairIfWiped(this);
                             }
                             catch (Exception e)
                             {

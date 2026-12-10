@@ -786,6 +786,8 @@ namespace ME3TweaksModManager
         public ICommand ImportLempProfileCommand { get; set; }
         public ICommand MigrateMe3ProfileCommand { get; set; }
         public ICommand RepairLmpChallengesCommand { get; set; }
+        public ICommand ResetLmpChallengesCommand { get; set; }
+        public ICommand RecalculateLmpChallengePointsCommand { get; set; }
 
 
         /// <summary>
@@ -858,6 +860,8 @@ namespace ME3TweaksModManager
             ImportLempProfileCommand = new GenericCommand(() => LmpProfileImport.PromptAndImportLempSave(this), () => HasLMPTarget);
             MigrateMe3ProfileCommand = new GenericCommand(MigrateMe3ProfileToLMP, () => HasLMPTarget && GetME3TargetForProfileMigration() != null);
             RepairLmpChallengesCommand = new GenericCommand(() => LmpChallengeRepair.PromptAndRepair(this), () => HasLMPTarget);
+            ResetLmpChallengesCommand = new GenericCommand(() => LmpChallengeRepair.PromptAndReset(this), () => HasLMPTarget);
+            RecalculateLmpChallengePointsCommand = new GenericCommand(() => LmpChallengeRepair.PromptAndRecalculate(this, GetCurrentTarget(MEGame.LMP)?.TargetPath), () => HasLMPTarget);
             LoadNexusCommands();
             LoadHeadmorphCommands();
             LoadMergeCommands();

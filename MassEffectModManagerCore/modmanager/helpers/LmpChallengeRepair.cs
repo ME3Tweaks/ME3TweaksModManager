@@ -26,9 +26,9 @@ namespace ME3TweaksModManager.modmanager.helpers
         internal record ChallengeSummary(int Points, int Completed);
 
         /// <summary>
-        /// Called before LMP launches. If the challenge list was wiped, offers to repair it first
+        /// Called before LMP launches and after LMP is installed or updated. If the challenge list was wiped, offers to repair it
         /// </summary>
-        public static void OfferRepairAtLaunch(Window window)
+        public static void OfferRepairIfWiped(Window window)
         {
             var path = LMPDirectory.LocalProfilePath;
             if (!File.Exists(path) || MRunningGameInfo.IsGameRunning(MEGame.LMP, true))
@@ -52,23 +52,91 @@ namespace ME3TweaksModManager.modmanager.helpers
                 return;
             }
 
-            M3Log.Warning(@"MP_Profile challenge list has been wiped, offering repair");
+            var sources = FindRepairSources();
+            if (sources.Count == 0)
+            {
+                // Nothing to repair from. Tell them once where the repair lives
+                M3Log.Warning(@"MP_Profile challenge list has been wiped, but there are no imports or backups to repair it from");
+                if (Settings.OneTimeMessage_LmpChallengeRepairAvailable)
+                {
+                    window.Dispatcher.Invoke(() =>
+                    {
+                        M3L.ShowDialog(window, "Your LMP multiplayer profile has lost its challenge progress due to a bug in an earlier LMP release.\n\nIf you want to repair your challenge progress, and have an ME3 multiplayer profile, you can restore your challenge data by importing it with Tools > LMP profile import, then using Tools > LMP profile import > Repair LMP challenge data. If you don't have one, Tools > LMP profile import > Reset LMP challenge data clears your challenge data.\n\nThis message will not be shown again.",
+                            "Repair challenge data", MessageBoxButton.OK, MessageBoxImage.Information);
+                    });
+                    Settings.OneTimeMessage_LmpChallengeRepairAvailable = false;
+                }
+                return;
+            }
+
+            M3Log.Warning($@"MP_Profile challenge list has been wiped, offering repair. Found {sources.Count} possible sources");
             window.Dispatcher.Invoke(() =>
             {
                 // Must ask now or challenge data will be irreparable changed
-                var repair = M3L.ShowDialog(window, "Your LMP multiplayer profile has lost its challenge progress due to a bug in an earlier LMP release. Repair it from an earlier profile import before launching? You must do this before running the game as once the game saves it will be irreparable.\n\nYou can manually reset your challenge points using the repair menu item in the Tools menu.",
+                var repair = M3L.ShowDialog(window, "Your LMP multiplayer profile has lost its challenge progress due to a bug in an earlier LMP release. Repair it from an earlier profile import or backup now? You must do this before playing, as once the game saves it can no longer be repaired.\n\nYou can also repair it later with Tools > LMP profile import > Repair LMP challenge data.",
                     "Repair challenge data", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.Yes) == MessageBoxResult.Yes;
                 if (repair)
                 {
-                    PromptAndRepair(window);
+                    PromptAndRepair(window, Path.GetDirectoryName(sources[0]));
                 }
             });
         }
 
         /// <summary>
+        /// Finds imports and MP_Profile backups that still have challenge data, newest first
+        /// </summary>
+        internal static List<string> FindRepairSources() => FindRepairSources(LmpProfileImport.ImportCacheFolder, LMPDirectory.SaveFolderPath);
+
+        /// <summary>
+        /// Finds imports and MP_Profile backups that still have challenge data, newest first
+        /// </summary>
+        internal static List<string> FindRepairSources(string importFolder, string saveFolder)
+        {
+            var candidates = new List<FileInfo>();
+            AddFiles(importFolder, @"*.json");
+            AddFiles(importFolder, @"*.zip");
+            AddFiles(saveFolder, @"MP_Profile.backup-*");
+
+            var sources = new List<string>();
+            foreach (var file in candidates.OrderByDescending(f => f.LastWriteTimeUtc))
+            {
+                try
+                {
+                    if (HasChallengeList(LoadSource(file.FullName)))
+                    {
+                        sources.Add(file.FullName);
+                    }
+                }
+                catch (Exception e)
+                {
+                    M3Log.Warning($@"Skipping {file.Name} as a challenge repair source: {e.Message}");
+                }
+            }
+            return sources;
+
+            void AddFiles(string folder, string pattern)
+            {
+                if (Directory.Exists(folder))
+                {
+                    candidates.AddRange(new DirectoryInfo(folder).GetFiles(pattern));
+                }
+            }
+        }
+
+        /// <summary>
+        /// True if record 89 has completion counts after the version and points
+        /// </summary>
+        private static bool HasChallengeList(LocalProfile profile)
+        {
+            var completion = GetString(profile, CompletionId);
+            return !string.IsNullOrEmpty(completion) && completion.Split(',').Length > 2;
+        }
+
+        /// <summary>
         /// Prompts a user to select a profile and repair it
         /// </summary>
-        public static void PromptAndRepair(Window window)
+        /// <param name="initialDirectory">Folder to open the picker in. Defaults to the import cache</param>
+        public static void PromptAndRepair(Window window, string initialDirectory = null)
         {
             if (MRunningGameInfo.IsGameRunning(MEGame.LMP, true))
             {
@@ -84,13 +152,26 @@ namespace ME3TweaksModManager.modmanager.helpers
             }
 
             var cache = LmpProfileImport.ImportCacheFolder;
+            if (string.IsNullOrEmpty(initialDirectory) || !Directory.Exists(initialDirectory))
+            {
+                initialDirectory = Directory.Exists(cache) ? cache : LMPDirectory.SaveFolderPath;
+            }
             var ofd = new Microsoft.Win32.OpenFileDialog
             {
                 Title = "Select a profile to restore challenge data from",
                 Filter = "Profile imports and backups|*.json;*.zip;*.txt;MP_Profile*|All files|*.*",
                 CheckFileExists = true,
-                InitialDirectory = Directory.Exists(cache) ? cache : LMPDirectory.SaveFolderPath
+                InitialDirectory = initialDirectory
             };
+
+            // Imports and MP_Profile backups live in different folders
+            foreach (var place in new[] { cache, LMPDirectory.SaveFolderPath })
+            {
+                if (Directory.Exists(place))
+                {
+                    ofd.CustomPlaces.Add(new Microsoft.Win32.FileDialogCustomPlace(place));
+                }
+            }
             if (ofd.ShowDialog(window) != true)
             {
                 return;
@@ -119,6 +200,133 @@ namespace ME3TweaksModManager.modmanager.helpers
                 M3Log.Exception(e, @"Failed to repair MP_Profile challenge data");
                 M3L.ShowDialog(window, $"Challenge data could not be repaired: {e.Message}", "Repair challenge data", MessageBoxButton.OK, MessageBoxImage.Error);
             }
+        }
+
+        /// <summary>
+        /// Asks, then clears all challenge data so it starts over
+        /// </summary>
+        public static void PromptAndReset(Window window)
+        {
+            if (MRunningGameInfo.IsGameRunning(MEGame.LMP, true))
+            {
+                M3L.ShowDialog(window, $"Cannot reset challenge data while {MEGame.LMP.ToGameName()} is running.", M3L.GetString(M3L.string_error), MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            var destination = LMPDirectory.LocalProfilePath;
+            if (!File.Exists(destination))
+            {
+                M3L.ShowDialog(window, "No MP_Profile found to reset.", "Reset challenge data", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            try
+            {
+                var current = LocalProfile.DeserializeLocalProfile(destination, MEGame.LMP, false, false);
+                var before = Summarize(current);
+                var prompt = $"This clears all challenge progress, challenge points and challenge banners, so challenges start over from zero. All other data will be kept.\n\nCurrent challenge points: {Describe(before)}\n\nReset challenge data?";
+                if (M3L.ShowDialog(window, prompt, "Reset challenge data", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                {
+                    return;
+                }
+
+                LmpProfileImport.WriteProfile(BuildResetProfile(current));
+                M3Log.Information($@"Reset MP_Profile challenge data: was {before.Points} points, {before.Completed} completed");
+                M3L.ShowDialog(window, "Challenge data reset.", "Reset challenge data", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception e)
+            {
+                M3Log.Exception(e, @"Failed to reset MP_Profile challenge data");
+                M3L.ShowDialog(window, $"Challenge data could not be reset: {e.Message}", "Reset challenge data", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        /// <summary>
+        /// Empties records 89-95, which is the same as as a profile imported without challenge data
+        /// </summary>
+        internal static byte[] BuildResetProfile(LocalProfile current)
+        {
+            var settings = Me3MpProfileConverter.ToSettings(current);
+            foreach (var id in CompletionTimeIds.Append(CompletionId).Append(ProgressId).Append(RewardLevelsId))
+            {
+                settings[id] = "";
+            }
+            settings[BannerId] = 0;
+            return Me3MpProfileConverter.Serialize(settings);
+        }
+
+        /// <summary>
+        /// Asks a user if they want to recalculate their challenge points
+        /// </summary>
+        /// <param name="lmpRoot">LMP install to read point values from</param>
+        public static void PromptAndRecalculate(Window window, string lmpRoot)
+        {
+            if (MRunningGameInfo.IsGameRunning(MEGame.LMP, true))
+            {
+                M3L.ShowDialog(window, $"Cannot recalculate challenge points while {MEGame.LMP.ToGameName()} is running.", M3L.GetString(M3L.string_error), MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            var destination = LMPDirectory.LocalProfilePath;
+            if (!File.Exists(destination))
+            {
+                M3L.ShowDialog(window, "No MP_Profile found to recalculate.", "Recalculate challenge points", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            // This better exist...
+            if (string.IsNullOrEmpty(lmpRoot) || !Directory.Exists(lmpRoot))
+            {
+                M3L.ShowDialog(window, "An LMP installation is required to look up challenge point values.", "Recalculate challenge points", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            try
+            {
+                var current = LocalProfile.DeserializeLocalProfile(destination, MEGame.LMP, false, false);
+                var pointValues = LmpChallengePoints.LoadPointValues(lmpRoot);
+                var before = Summarize(current);
+                var recalculated = BuildRecalculatedProfile(current, pointValues);
+                var after = Summarize(Me3MpProfileConverter.ReadProfile(recalculated));
+                if (after.Points == before.Points)
+                {
+                    M3L.ShowDialog(window, $"Your challenge points already match your completed challenges ({before.Points:N0} points).", "Recalculate challenge points", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                var prompt = $"This sets your challenge points to what your completed challenges are worth in LMP. Challenge progress, completions and banners are kept.\n\nCurrent: {before.Points:N0} challenge points\nAfter recalculating: {after.Points:N0} challenge points\n\nRecalculate challenge points?";
+                if (M3L.ShowDialog(window, prompt, "Recalculate challenge points", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+                {
+                    return;
+                }
+
+                LmpProfileImport.WriteProfile(recalculated);
+                M3Log.Information($@"Recalculated MP_Profile challenge points: {before.Points} -> {after.Points}");
+                M3L.ShowDialog(window, "Challenge points recalculated.", "Recalculate challenge points", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception e)
+            {
+                M3Log.Exception(e, @"Failed to recalculate MP_Profile challenge points");
+                M3L.ShowDialog(window, $"Challenge points could not be recalculated: {e.Message}", "Recalculate challenge points", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        /// <summary>
+        /// Replaces only the points total in record 89
+        /// </summary>
+        internal static byte[] BuildRecalculatedProfile(LocalProfile current, IReadOnlyDictionary<int, int> pointValues)
+        {
+            var completion = GetString(current, CompletionId);
+            var parts = completion?.Split(',');
+            if (parts == null || parts.Length < 2)
+            {
+                throw new InvalidDataException("The profile has no challenge data to recalculate.");
+            }
+
+            parts[1] = LmpChallengePoints.Calculate(completion, pointValues).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var settings = Me3MpProfileConverter.ToSettings(current);
+            settings[CompletionId] = string.Join(',', parts);
+            return Me3MpProfileConverter.Serialize(settings);
         }
 
         private static string Describe(ChallengeSummary summary) => $"{summary.Points:N0} challenge points, {summary.Completed:N0} challenges completed";
@@ -173,7 +381,7 @@ namespace ME3TweaksModManager.modmanager.helpers
                 return Me3MpProfileConverter.Convert(ReadEntry(export));
             }
 
-            var scrape = zip.GetEntry(@"scrape.");
+            var scrape = zip.GetEntry(@"scrape.json") ?? throw new InvalidDataException("The archive isn't an N7HQ profile import.");
             var converted = N7HqProfileConverter.Convert(N7HqScrape.FromJson(ReadEntry(scrape)), N7HqGameData.Embedded);
             return Me3MpProfileConverter.Convert(converted.Export.ToString());
         }
@@ -190,7 +398,7 @@ namespace ME3TweaksModManager.modmanager.helpers
         internal static byte[] BuildRepairedProfile(LocalProfile current, LocalProfile source)
         {
             var sourceCompletion = GetString(source, CompletionId);
-            if (string.IsNullOrEmpty(sourceCompletion) || sourceCompletion.Split(',').Length <= 2)
+            if (!HasChallengeList(source))
             {
                 throw new InvalidDataException("The selected profile has no challenge completion data");
             }
