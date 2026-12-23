@@ -4,21 +4,35 @@ using LegendaryExplorerCore.Save;
 using LegendaryExplorerCore.Unreal;
 using ME3TweaksCore.GameFilesystem;
 using ME3TweaksCore.Helpers;
+using ME3TweaksCore.NativeMods;
+using ME3TweaksCore.NativeMods.Interfaces;
 using ME3TweaksCore.Services;
+using ME3TweaksCore.Targets;
 using ME3TweaksCoreWPF.Targets;
 using ME3TweaksModManager.modmanager.localizations;
 using ME3TweaksModManager.modmanager.objects.launcher;
 using ME3TweaksModManager.modmanager.save.shared;
 using ME3TweaksModManager.modmanager.telemetry;
 using ME3TweaksModManager.modmanager.windows.input;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
 
 namespace ME3TweaksModManager.modmanager.helpers
 {
     public static class GameLauncher
     {
         private const string AUTOBOOT_KEY_NAME = @"LEAutobootArgs"; // DO NOT CHANGE - USED FOR AUTOBOOT IN BINK DLL
+
+        // DO NOT CHANGE - USED BY MILANLAUNCHER ASI. It has its own value as the bink dll deletes LEAutobootArgs before ASIs load
+        private const string MILANLAUNCHER_KEY_PATH = @"HKEY_CURRENT_USER\Software\ME3Tweaks\MilanLauncher";
+        private const string MILANLAUNCHER_ARGS_NAME = @"LaunchArgs";
+
+        /// <summary>
+        /// First version of the MilanLauncher ASI that supports -executable
+        /// </summary>
+        private const int MILANLAUNCHER_MIN_VERSION = 3;
 
         /// <summary>
         /// Encodes a save file to a Bioware save file ID
@@ -160,6 +174,16 @@ namespace ME3TweaksModManager.modmanager.helpers
         {
             target.ReloadGameTarget(false);
 
+            // Don't let an override from an earlier launch apply to this one
+            RegistryHandler.DeleteRegistryKey(MILANLAUNCHER_KEY_PATH, MILANLAUNCHER_ARGS_NAME);
+
+            var useLauncherOverride = target.Game == MEGame.LMP && target.Supported && !IsDefaultLMPLocation(target.TargetPath, LMPDirectory.DefaultGamePath);
+            if (useLauncherOverride && !PrepareLauncherForOverride())
+            {
+                M3Log.Error($@"Failed to prepare launcher for path override!");
+                return;
+            }
+
             // Update LODs for target
             if (target.SupportsLODUpdates() && (Settings.AutoUpdateLODs4K || Settings.AutoUpdateLODs2K))
             {
@@ -218,7 +242,8 @@ namespace ME3TweaksModManager.modmanager.helpers
 
             if (Settings.SkipLELauncher && target.Game.IsLEGame() && !MRunningGameInfo.IsGameRunning(MEGame.LELauncher))
             {
-                var launcherPath = Path.Combine(target.TargetPath, @"..", @"Launcher");
+                // Custom LMP installs don't have a launcher next to them
+                var launcherPath = useLauncherOverride ? LEDirectory.LauncherPath : Path.Combine(target.TargetPath, @"..", @"Launcher");
                 var launcherTarget = new GameTargetWPF(MEGame.LELauncher, launcherPath, false);
                 var failedValidationReason = launcherTarget.ValidateTarget();
                 if (failedValidationReason == null)
@@ -244,7 +269,15 @@ namespace ME3TweaksModManager.modmanager.helpers
             }
 #endif
 
-            if (presuppliedArguments != null)
+            if (useLauncherOverride)
+            {
+                var overrideArgs = BuildMilanLauncherArgs(exe, presuppliedArguments ?? string.Join(@" ", commandLineArgs));
+                WriteLEAutobootValue(@""); // Strip autoboot - ASI handles it
+                RegistryHandler.WriteRegistryString(MILANLAUNCHER_KEY_PATH, MILANLAUNCHER_ARGS_NAME, overrideArgs);
+                M3Log.Information($@"Wrote MilanLauncher command line: '{overrideArgs}'");
+                RunGame(target, exe, overrideArgs, null, environmentVars);
+            }
+            else if (presuppliedArguments != null)
             {
                 // We were passed in arguments to use
                 if (target.Supported)
@@ -265,6 +298,89 @@ namespace ME3TweaksModManager.modmanager.helpers
             }
 
             Thread.Sleep(3500); // Keep task alive for a bit
+        }
+
+        /// <summary>
+        /// If the path is where the launcher expects LMP to be, next to the other LE games
+        /// </summary>
+        /// <param name="targetPath">The LMP target's path</param>
+        /// <param name="defaultPath">The default LMP path. If null, we don't know where LE is, so the target is assumed to be the default</param>
+        internal static bool IsDefaultLMPLocation(string targetPath, string defaultPath)
+        {
+            if (string.IsNullOrWhiteSpace(defaultPath))
+            {
+                return true;
+            }
+
+            return string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetPath)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(defaultPath)), StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Converts bink autoboot arguments to ones for the MilanLauncher ASI
+        /// </summary>
+        /// <param name="exe">LMP executable to run</param>
+        /// <param name="args">Autoboot arguments</param>
+        internal static string BuildMilanLauncherArgs(string exe, string args)
+        {
+            // Bink dll boots the default LMP if it sees -game - strip it out
+            if (args != null)
+            {
+                args = args.Replace(@"-game 5", @"");
+            }
+            return $@"-executable ""{Path.GetFullPath(exe)}"" {args}".Trim();
+        }
+
+        /// <summary>
+        /// Makes sure the LE launcher can boot an LMP that isn't in the default location
+        /// </summary>
+        /// <returns>False if the launcher won't be able to</returns>
+        private static bool PrepareLauncherForOverride()
+        {
+            var launcherPath = LEDirectory.LauncherPath;
+            if (launcherPath == null)
+            {
+                M3Log.Error(@"Could not find the LE launcher");
+                return false;
+            }
+
+            var launcherTarget = new GameTargetWPF(MEGame.LELauncher, launcherPath, false);
+            var failedValidationReason = launcherTarget.ValidateTarget();
+            if (failedValidationReason != null)
+            {
+                M3Log.Error($@"LE launcher at {launcherPath} is not a valid target: {failedValidationReason}");
+                return false;
+            }
+
+            try
+            {
+                // ASI won't load without this. It'll fail if the launcher is running, but then it's probably already installed
+                if (!MRunningGameInfo.IsGameRunning(MEGame.LELauncher))
+                {
+                    launcherTarget.InstallBinkBypass(false);
+                }
+
+                if (!HasUsableMilanLauncherASI(launcherTarget))
+                {
+                    ASIManager.InstallASIToTargetByGroupID(ASIModUpdateGroupID.LEL_MilanLauncher, @"Milan Launcher", launcherTarget).Wait();
+                }
+            }
+            catch (Exception e)
+            {
+                M3Log.Exception(e, @"Error preparing launcher for custom LMP location:");
+            }
+
+            return launcherTarget.IsBinkBypassInstalled() && HasUsableMilanLauncherASI(launcherTarget);
+        }
+
+        private static bool HasUsableMilanLauncherASI(GameTarget launcherTarget)
+        {
+            return launcherTarget.GetInstalledASIs().Any(x => x switch
+            {
+                IKnownInstalledASIMod known => known.AssociatedManifestItem.OwningMod.UpdateGroupId == (int)ASIModUpdateGroupID.LEL_MilanLauncher && known.AssociatedManifestItem.Version >= MILANLAUNCHER_MIN_VERSION,
+                // Look at build info
+                IUnknownInstalledASIMod unknown => unknown.DllVersionInfo?.OriginalFilename == @"LELMilanLauncher.asi" && unknown.DllVersionInfo.FileMajorPart >= MILANLAUNCHER_MIN_VERSION,
+                _ => false
+            });
         }
 
         /// <summary>

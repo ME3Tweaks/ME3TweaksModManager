@@ -450,9 +450,13 @@ namespace ME3TweaksModManager
                 var filename = Path.GetFileName(ofd.FileName);
                 M3Log.Information($@"Validating user chosen exe: {filename}");
                 if (filename.Equals(@"MassEffect3.exe", StringComparison.InvariantCultureIgnoreCase))
+                {
                     gameSelected = MEGame.ME3;
+                }
                 if (filename.Equals(@"MassEffect2.exe", StringComparison.InvariantCultureIgnoreCase))
+                {
                     gameSelected = MEGame.ME2;
+                }
 
                 if (gameSelected != MEGame.Unknown)
                 {
@@ -469,9 +473,17 @@ namespace ME3TweaksModManager
                 {
                     // Has unique name
                     if (filename.Equals(@"MassEffect.exe", StringComparison.InvariantCultureIgnoreCase))
+                    {
                         gameSelected = MEGame.ME1;
+                    }
                     if (filename.Equals(@"MassEffect1.exe", StringComparison.InvariantCultureIgnoreCase))
+                    {
                         gameSelected = MEGame.LE1;
+                    }
+                    if (filename.Equals(@"MassEffectMultiplayer.exe", StringComparison.InvariantCultureIgnoreCase))
+                    {
+                        gameSelected = MEGame.LMP;
+                    }
 
                     if (filename.Equals(@"MassEffectLauncher.exe"))
                     {
@@ -527,7 +539,7 @@ namespace ME3TweaksModManager
                 }
                 else
                 {
-                    M3Log.Error($@"Unsupported/unknown game: {ofd.FileName}");
+                    M3Log.Error($@"Unsupported/unknown game for target: {ofd.FileName}");
                 }
             }
 
