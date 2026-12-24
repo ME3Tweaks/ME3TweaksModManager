@@ -74,6 +74,19 @@ namespace ME3TweaksModManager.modmanager.me3tweaks.online
         private static bool FirstContentCheck = true;
 
         /// <summary>
+        /// How long fetched services are good for, both at startup and while the app is open
+        /// </summary>
+        internal static readonly TimeSpan ServicesRefreshInterval = TimeSpan.FromHours(4);
+
+        /// <summary>
+        /// If services fetched at the given time are old enough to fetch again
+        /// </summary>
+        internal static bool AreServicesStale(DateTime lastFetch, DateTime now)
+        {
+            return (now - lastFetch).Duration() >= ServicesRefreshInterval;
+        }
+
+        /// <summary>
         /// ME3Tweaks Mod Manager combined service URL
         /// </summary>
         public static FallbackLink CombinedServiceFetchURL = new FallbackLink()
@@ -114,14 +127,20 @@ namespace ME3TweaksModManager.modmanager.me3tweaks.online
         public static void LoadServices(BackgroundWorker bw, bool forceOnlineFetch = false)
         {
             // We cache this here in the event that there's some exception.
-            var useCachedContent = !forceOnlineFetch && FirstContentCheck && !MOnlineContent.CanFetchContentThrottleCheck();
+            var useCachedContent = !forceOnlineFetch && FirstContentCheck && !AreServicesStale(Settings.LastServicesFetch, DateTime.Now);
             FirstContentCheck = false; // Ensure this is false after the initial usage
 
             var messageStart = useCachedContent ? M3L.GetString(M3L.string_loadingME3TweaksServices) : M3L.GetString(M3L.string_refreshingME3TweaksServices);
             var messageEnd = useCachedContent ? M3L.GetString(M3L.string_loadedME3TweaksServices) : M3L.GetString(M3L.string_refreshedME3TweaksServices);
 
             var bgTask = BackgroundTaskEngine.SubmitBackgroundJob(@"FetchCombinedServiceManifest", messageStart, messageEnd);
-            var combinedServicesManifest = MCoreServiceLoader.LoadServices(CombinedServiceFetchURL, useCachedContent, forceOnlineFetch);
+            // Force it if we're not using the cache as M3C has its own built in throttle
+            var combinedServicesManifest = MCoreServiceLoader.LoadServices(CombinedServiceFetchURL, useCachedContent, !useCachedContent);
+            if (combinedServicesManifest != null)
+            {
+                // Only set when we actually got something, so a failed fetch is tried again next boot
+                Settings.LastServicesFetch = DateTime.Now;
+            }
 
             // ME3Tweaks Mod Manager Specific Service Loaders
             foreach (var serviceLoader in M3ServiceLoaders)

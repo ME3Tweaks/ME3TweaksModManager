@@ -310,6 +310,16 @@ namespace ME3TweaksModManager.modmanager
             set => SetProperty(ref _lastContentCheck, value);
         }
 
+        private static DateTime _lastServicesFetch = DateTime.MinValue;
+        /// <summary>
+        /// When online services were last fetched from the server
+        /// </summary>
+        public static DateTime LastServicesFetch
+        {
+            get => _lastServicesFetch;
+            set => SetProperty(ref _lastServicesFetch, value);
+        }
+
         private static bool _showedPreviewPanel;
         public static bool ShowedPreviewPanel
         {
@@ -561,6 +571,7 @@ namespace ME3TweaksModManager.modmanager
             Language = LoadSettingString(settingsIni, "ModManager", "Language", "int");
             LastSelectedTarget = LoadSettingString(settingsIni, "ModManager", "LastSelectedTarget", null);
             LastContentCheck = LoadSettingDateTime(settingsIni, "ModManager", "LastContentCheck", DateTime.MinValue);
+            LastServicesFetch = LoadSettingDateTime(settingsIni, "ModManager", "LastServicesFetch", DateTime.MinValue);
             BetaMode = LoadSettingBool(settingsIni, "ModManager", "BetaMode", false);
             AutoUpdateLODs2K = LoadSettingBool(settingsIni, "ModManager", "AutoUpdateLODs2K", false);
             AutoUpdateLODs4K = LoadSettingBool(settingsIni, "ModManager", "AutoUpdateLODs4K", true);
@@ -812,6 +823,7 @@ namespace ME3TweaksModManager.modmanager
                     SaveSettingString(settingsIni, "ModManager", "Language", Language);
                     SaveSettingString(settingsIni, "ModManager", "LastSelectedTarget", LastSelectedTarget);
                     SaveSettingDateTime(settingsIni, "ModManager", "LastContentCheck", LastContentCheck);
+                    SaveSettingDateTime(settingsIni, "ModManager", "LastServicesFetch", LastServicesFetch);
                     SaveSettingBool(settingsIni, "ModManager", "BetaMode", BetaMode);
                     SaveSettingBool(settingsIni, "ModManager", "ShowedPreviewMessage2", ShowedPreviewPanel);
                     SaveSettingBool(settingsIni, "ModManager", "AutoUpdateLODs4K", AutoUpdateLODs4K);

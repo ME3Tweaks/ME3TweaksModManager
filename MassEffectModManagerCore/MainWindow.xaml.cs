@@ -2156,6 +2156,62 @@ namespace ME3TweaksModManager
             PerformStartupNetworkFetches(false);
         }
 
+        /// <summary>
+        /// How long to wait before trying again if the app was busy when a refresh was due
+        /// </summary>
+        private static readonly TimeSpan ServicesRefreshRetryInterval = TimeSpan.FromMinutes(5);
+
+        private DispatcherTimer servicesRefreshTimer;
+
+        /// <summary>
+        /// Starts periodically refreshing online services, so leaving M3 open for days doesn't leave them stale
+        /// </summary>
+        private void StartPeriodicServicesRefresh()
+        {
+            if (servicesRefreshTimer != null)
+            {
+                return;
+            }
+
+            servicesRefreshTimer = new DispatcherTimer { Interval = M3ServiceLoader.ServicesRefreshInterval };
+            servicesRefreshTimer.Tick += (_, _) => RefreshServicesIfIdle();
+            servicesRefreshTimer.Start();
+        }
+
+        private void RefreshServicesIfIdle()
+        {
+            // Don't refresh services if UI panels are open
+            if (IsBusy || ContentCheckInProgress || M3LoadedMods.Instance.IsLoadingMods || IsOnTrackToClose)
+            {
+                servicesRefreshTimer.Interval = ServicesRefreshRetryInterval;
+                return;
+            }
+
+            servicesRefreshTimer.Interval = M3ServiceLoader.ServicesRefreshInterval;
+
+            NamedBackgroundWorker bw = new NamedBackgroundWorker(@"PeriodicServicesRefresh");
+            bw.WorkerReportsProgress = true;
+            bw.ProgressChanged += (_, args) =>
+            {
+                if (args.UserState is List<SortableHelpElement> sortableHelpItems)
+                {
+                    setDynamicHelpMenu(sortableHelpItems);
+                }
+            };
+            bw.DoWork += (_, _) =>
+            {
+                M3Log.Information(@"Performing periodic refresh of ME3Tweaks services");
+                M3ServiceLoader.LoadServices(bw, true);
+            };
+            bw.RunWorkerCompleted += (_, _) =>
+            {
+                ContentCheckInProgress = false;
+                CommandManager.InvalidateRequerySuggested();
+            };
+            ContentCheckInProgress = true;
+            bw.RunWorkerAsync();
+        }
+
 
         private bool CanReloadMods()
         {
@@ -3125,6 +3181,7 @@ namespace ME3TweaksModManager
 
                 if (firstStartupCheck)
                 {
+                    StartPeriodicServicesRefresh();
                     M3Utilities.WriteExeLocation();
                     await handleInitialPending();
                 }
