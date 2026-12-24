@@ -14,7 +14,6 @@ using ME3TweaksModManager.modmanager.objects.launcher;
 using ME3TweaksModManager.modmanager.save.shared;
 using ME3TweaksModManager.modmanager.telemetry;
 using ME3TweaksModManager.modmanager.windows.input;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -178,10 +177,14 @@ namespace ME3TweaksModManager.modmanager.helpers
             RegistryHandler.DeleteRegistryKey(MILANLAUNCHER_KEY_PATH, MILANLAUNCHER_ARGS_NAME);
 
             var useLauncherOverride = target.Game == MEGame.LMP && target.Supported && !IsDefaultLMPLocation(target.TargetPath, LMPDirectory.DefaultGamePath);
+            var skipLauncher = Settings.SkipLELauncher;
             if (useLauncherOverride && !PrepareLauncherForOverride())
             {
-                M3Log.Error($@"Failed to prepare launcher for path override!");
-                return;
+                // Drop the autoboot args and just open the launcher, as autoboot would run the default LMP instead of this one
+                M3Log.Error(@"Launcher can't boot LMP from a custom location (MilanLauncher ASI is missing or too old)");
+                useLauncherOverride = false;
+                skipLauncher = false;
+                presuppliedArguments = @"";
             }
 
             // Update LODs for target
@@ -240,7 +243,7 @@ namespace ME3TweaksModManager.modmanager.helpers
                 }
             }
 
-            if (Settings.SkipLELauncher && target.Game.IsLEGame() && !MRunningGameInfo.IsGameRunning(MEGame.LELauncher))
+            if (skipLauncher && target.Game.IsLEGame() && !MRunningGameInfo.IsGameRunning(MEGame.LELauncher))
             {
                 // Custom LMP installs don't have a launcher next to them
                 var launcherPath = useLauncherOverride ? LEDirectory.LauncherPath : Path.Combine(target.TargetPath, @"..", @"Launcher");
@@ -325,7 +328,7 @@ namespace ME3TweaksModManager.modmanager.helpers
             // Bink dll boots the default LMP if it sees -game - strip it out
             if (args != null)
             {
-                args = args.Replace(@"-game 5", @"");
+                args = args.Replace(@"-game 4", @"").Trim();
             }
             return $@"-executable ""{Path.GetFullPath(exe)}"" {args}".Trim();
         }

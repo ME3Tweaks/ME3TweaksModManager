@@ -11,6 +11,7 @@ namespace ME3TweaksModManager.modmanager.milan.updater
     /// </summary>
     public class LMPOnlineManifest
     {
+        // TODO: Make fallback link
         public const string LMPUpdateCheckEndpoint = @"https://me3tweaks.com/lmp/updates/updatecheck";
 
         [JsonProperty(@"schemaversion")]
